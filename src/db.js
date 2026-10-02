@@ -1,0 +1,342 @@
+
+class AutoLingDB {
+  constructor(config = (typeof AutoLingConfig !== 'undefined' ? AutoLingConfig : null)) {
+    this.config = config || {
+      STORAGE_KEYS: {
+        WORDS: 'autoling_words_db',
+        SETTINGS: 'autoling_settings',
+      },
+    };
+    this.cachedDictionary = null;
+    this.storage = (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local)
+      ? chrome.storage.local
+      : this._createMockStorage();
+  }
+
+  _createMockStorage() {
+    const memory = new Map();
+    return {
+      get: async (keys) => {
+        const result = {};
+        if (typeof keys === 'string') keys = [keys];
+        for (const key of keys) {
+          if (memory.has(key)) {
+            result[key] = JSON.parse(JSON.stringify(memory.get(key)));
+          }
+        }
+        return result;
+      },
+      set: async (items) => {
+        for (const [key, val] of Object.entries(items)) {
+          memory.set(key, JSON.parse(JSON.stringify(val)));
+        }
+      },
+      remove: async (keys) => {
+        if (typeof keys === 'string') keys = [keys];
+        for (const key of keys) memory.delete(key);
+      },
+      clear: async () => memory.clear(),
+    };
+  }
+
+  normalizePrompt(prompt) {
+    if (!prompt || typeof prompt !== 'string') return '';
+    return prompt
+      .trim()
+      .toLowerCase()
+      .replace(/\s+/g, ' ')
+      .replace(/^[.,;:!?"'„”]+|[.,;:!?"'„”]+$/g, '');
+  }
+
+  normalizeAnswer(answer) {
+    if (!answer || typeof answer !== 'string') return '';
+    return answer
+      .trim()
+      .toLowerCase()
+      .replace(/\s+/g, ' ');
+  }
+
+  async loadFallbackDictionary(dictData = null) {
+    if (dictData) {
+      this.cachedDictionary = dictData;
+      return this.cachedDictionary;
+    }
+    if (this.cachedDictionary) {
+      return this.cachedDictionary;
+    }
+    try {
+      if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.getURL) {
+        const url = chrome.runtime.getURL('data/pl_en.json');
+        const response = await fetch(url);
+        this.cachedDictionary = await response.json();
+      }
+    } catch (e) {
+      console.warn('[AutoLingDB] Could not load offline fallback dictionary:', e);
+      this.cachedDictionary = {};
+    }
+    return this.cachedDictionary || {};
+  }
+
+  async getAllWords() {
+    const key = this.config.STORAGE_KEYS.WORDS;
+    const res = await this.storage.get([key]);
+    return (res && res[key]) || {};
+  }
+
+  async _saveAllWords(words) {
+    const key = this.config.STORAGE_KEYS.WORDS;
+    await this.storage.set({ [key]: words });
+  }
+
+  getCandidates(rawPrompt) {
+    if (typeof extractCandidates === 'function') {
+      return extractCandidates(rawPrompt);
+    }
+    const normalized = this.normalizePrompt(rawPrompt);
+    if (!normalized) return [];
+
+    const withoutParens = normalized.replace(/\([^)]*\)/g, '').trim();
+    const set = new Set([normalized]);
+    if (withoutParens && withoutParens !== normalized) {
+      set.add(withoutParens);
+    }
+
+    const parts = withoutParens
+      .split(/[;/]/)
+      .map(p => p.trim())
+      .filter(p => p.length > 0);
+
+    for (const part of parts) {
+      set.add(part);
+    }
+
+    return Array.from(set);
+  }
+
+  async lookup(rawPrompt, explicitDictionary = null) {
+    const polish = this.normalizePrompt(rawPrompt);
+    if (!polish) return null;
+
+    const candidates = this.getCandidates(rawPrompt);
+    const words = await this.getAllWords();
+
+    for (const cand of candidates) {
+      if (words[cand]) {
+        const entry = words[cand];
+        const answer = entry.preferred || entry.english || (entry.englishList && entry.englishList[0]);
+        if (answer) {
+          return {
+            answer: answer.trim(),
+            source: 'db',
+            confidence: 1.0,
+            stats: {
+              correctCount: entry.correctCount || 0,
+              wrongCount: entry.wrongCount || 0,
+              lastSeen: entry.lastSeen || 0,
+            },
+            entry,
+            matchedCandidate: cand,
+          };
+        }
+      }
+    }
+
+    const dict = explicitDictionary || await this.loadFallbackDictionary();
+    if (dict && typeof dict === 'object') {
+      for (const cand of candidates) {
+        const match = dict[cand];
+        if (match) {
+          const answer = typeof match === 'string' ? match : (match.english || match[0]);
+          if (answer) {
+            return {
+              answer: answer.trim(),
+              source: 'dict',
+              confidence: 0.9,
+              stats: {
+                correctCount: 0,
+                wrongCount: 0,
+                lastSeen: 0,
+              },
+              entry: null,
+              matchedCandidate: cand,
+            };
+          }
+        }
+      }
+    }
+
+    return null;
+  }
+
+  async recordCorrect(rawPrompt, typedAnswer) {
+    const polish = this.normalizePrompt(rawPrompt);
+    const english = this.normalizeAnswer(typedAnswer);
+    if (!polish || !english) return;
+
+    const candidates = this.getCandidates(rawPrompt);
+    const words = await this.getAllWords();
+
+    for (const cand of candidates) {
+      const existing = words[cand] || {
+        english,
+        englishList: [english],
+        preferred: english,
+        correctCount: 0,
+        wrongCount: 0,
+        lastSeen: Date.now(),
+      };
+
+      existing.correctCount = (existing.correctCount || 0) + 1;
+      existing.lastSeen = Date.now();
+      existing.preferred = english;
+      existing.english = english;
+
+      if (!existing.englishList) existing.englishList = [];
+      if (!existing.englishList.includes(english)) {
+        existing.englishList.push(english);
+      }
+
+      words[cand] = existing;
+    }
+
+    await this._saveAllWords(words);
+    return words[polish] || words[candidates[0]];
+  }
+
+  async recordWrong(rawPrompt, canonicalAnswer, typedAnswer = null) {
+    const polish = this.normalizePrompt(rawPrompt);
+    const canonical = this.normalizeAnswer(canonicalAnswer);
+    if (!polish || !canonical) return;
+
+    const candidates = this.getCandidates(rawPrompt);
+    const words = await this.getAllWords();
+
+    for (const cand of candidates) {
+      const existing = words[cand] || {
+        english: canonical,
+        englishList: [canonical],
+        preferred: canonical,
+        correctCount: 0,
+        wrongCount: 0,
+        lastSeen: Date.now(),
+      };
+
+      existing.wrongCount = (existing.wrongCount || 0) + 1;
+      existing.lastSeen = Date.now();
+      existing.english = canonical;
+      existing.preferred = canonical;
+
+      if (!existing.englishList) existing.englishList = [];
+      if (!existing.englishList.includes(canonical)) {
+        existing.englishList.unshift(canonical);
+      }
+
+      words[cand] = existing;
+    }
+
+    await this._saveAllWords(words);
+    return words[polish] || words[candidates[0]];
+  }
+
+  async getStats() {
+    const words = await this.getAllWords();
+    const keys = Object.keys(words);
+    let totalCorrect = 0;
+    let totalWrong = 0;
+
+    for (const key of keys) {
+      const w = words[key];
+      totalCorrect += (w.correctCount || 0);
+      totalWrong += (w.wrongCount || 0);
+    }
+
+    return {
+      totalWords: keys.length,
+      totalCorrect,
+      totalWrong,
+    };
+  }
+
+  async clearDb() {
+    const key = this.config.STORAGE_KEYS.WORDS;
+    await this.storage.remove([key]);
+  }
+
+  async getSettings() {
+    const key = this.config.STORAGE_KEYS.SETTINGS;
+    const res = await this.storage.get([key]);
+    if (res && res[key]) {
+      return res[key];
+    }
+    return {
+      enabled: this.config.AUTO_ASSIST ?? true,
+      dryRun: this.config.DRY_RUN ?? false,
+    };
+  }
+
+  async saveSettings(settings) {
+    const key = this.config.STORAGE_KEYS.SETTINGS;
+    const current = await this.getSettings();
+    const updated = { ...current, ...settings };
+    await this.storage.set({ [key]: updated });
+    return updated;
+  }
+
+  async exportJson() {
+    const words = await this.getAllWords();
+    return JSON.stringify(words, null, 2);
+  }
+
+  async importJson(data) {
+    const parsed = typeof data === 'string' ? JSON.parse(data) : data;
+    if (!parsed || typeof parsed !== 'object') throw new Error('Invalid JSON data');
+
+    const words = await this.getAllWords();
+    let importedCount = 0;
+
+    for (const [polishRaw, item] of Object.entries(parsed)) {
+      const polish = this.normalizePrompt(polishRaw);
+      if (!polish) continue;
+
+      let english = '';
+      if (typeof item === 'string') {
+        english = this.normalizeAnswer(item);
+      } else if (item && typeof item === 'object') {
+        english = this.normalizeAnswer(item.preferred || item.english || '');
+      }
+
+      if (!english) continue;
+
+      const existing = words[polish] || {
+        english,
+        englishList: [english],
+        preferred: english,
+        correctCount: 0,
+        wrongCount: 0,
+        lastSeen: Date.now(),
+      };
+
+      existing.english = english;
+      existing.preferred = english;
+      if (item && typeof item === 'object') {
+        if (typeof item.correctCount === 'number') existing.correctCount = item.correctCount;
+        if (typeof item.wrongCount === 'number') existing.wrongCount = item.wrongCount;
+        if (Array.isArray(item.englishList)) existing.englishList = item.englishList;
+      }
+
+      words[polish] = existing;
+      importedCount++;
+    }
+
+    await this._saveAllWords(words);
+    return importedCount;
+  }
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = AutoLingDB;
+  module.exports.AutoLingDB = AutoLingDB;
+}
+if (typeof window !== 'undefined') {
+  window.AutoLingDB = AutoLingDB;
+}
