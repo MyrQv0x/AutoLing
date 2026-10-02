@@ -1,0 +1,9 @@
+{
+  "name": "autoling",
+  "version": "1.0.0",
+  "description": "AutoLing - Vocabulary practice assistant for instaling.pl",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  },
+  "private": true
+}
