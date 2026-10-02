@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AutoLing</title>
+  <style>
+    :root {
+      --paper: #fcfdfe;
+      --grid: #dde7f1;
+      --margin: #e7a3a3;
+      --ink: #1f3c99;
+      --ink-dark: #172d73;
+      --text: #23272f;
+      --pencil: #646b78;
+      --red: #c62828;
+      --green: #2e7d32;
+      --cell: 16px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      width: 336px;
+      padding: var(--cell) var(--cell) var(--cell) calc(var(--cell) * 3);
+      font: 13px/16px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      color: var(--text);
+      background-color: var(--paper);
+      background-image:
+        linear-gradient(to right, transparent 39px, var(--margin) 39px, var(--margin) 40px, transparent 40px),
+        linear-gradient(var(--grid) 1px, transparent 1px),
+        linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+      background-size: 100% 100%, var(--cell) var(--cell), var(--cell) var(--cell);
+      background-repeat: no-repeat, repeat, repeat;
+    }
+
+    header {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      height: 32px;
+      margin-bottom: var(--cell);
+    }
+
+    h1 {
+      font-size: 20px;
+      line-height: 32px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .settings {
+      display: grid;
+      gap: var(--cell);
+      margin-bottom: calc(var(--cell) * 2);
+    }
+
+    .check {
+      display: grid;
+      grid-template-columns: var(--cell) 1fr;
+      column-gap: 8px;
+      cursor: pointer;
+    }
+
+    .check input {
+      appearance: none;
+      width: var(--cell);
+      height: var(--cell);
+      margin: 0;
+      border: 1.5px solid var(--ink);
+      border-radius: 1px;
+      background: var(--paper) center / 14px 14px no-repeat;
+      cursor: pointer;
+    }
+
+    .check input:checked {
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M2.5 7.5l3 3 6-8' fill='none' stroke='%231f3c99' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    }
+
+    .check input:focus-visible,
+    button:focus-visible {
+      outline: 2px solid var(--ink);
+      outline-offset: 2px;
+    }
+
+    .check-title {
+      font-weight: 600;
+    }
+
+    .check-desc {
+      grid-column: 2;
+      color: var(--pencil);
+    }
+
+    .tally {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: calc(var(--cell) * 2);
+    }
+
+    .tally-main {
+      font-size: 16px;
+      line-height: 32px;
+    }
+
+    .tally-main strong {
+      font-size: 20px;
+      color: var(--ink);
+    }
+
+    .tally .ok {
+      color: var(--green);
+      font-weight: 600;
+    }
+
+    .tally .bad {
+      color: var(--red);
+      font-weight: 600;
+    }
+
+    button {
+      height: 32px;
+      font: inherit;
+      font-weight: 600;
+      border-radius: 2px;
+      cursor: pointer;
+    }
+
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    #btn-solve {
+      width: 100%;
+      margin-bottom: var(--cell);
+      border: 0;
+      background: var(--ink);
+      color: #fff;
+    }
+
+    #btn-solve:not(:disabled):hover {
+      background: var(--ink-dark);
+    }
+
+    .secondary-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: var(--cell);
+    }
+
+    .secondary-actions button {
+      border: 1.5px solid var(--ink);
+      background: var(--paper);
+      color: var(--ink);
+    }
+
+    .secondary-actions button:hover {
+      background: #eef2fb;
+    }
+
+    .secondary-actions #btn-clear {
+      border-color: var(--red);
+      color: var(--red);
+    }
+
+    .secondary-actions #btn-clear:hover {
+      background: #fbeeee;
+    }
+
+    .status-bar {
+      min-height: 32px;
+      color: var(--pencil);
+      font-style: italic;
+      overflow-wrap: anywhere;
+    }
+
+    .status-bar.success {
+      color: var(--green);
+    }
+
+    .status-bar.alert {
+      color: var(--red);
+    }
+
+  </style>
+</head>
+<body>
+  <header>
+    <h1>AutoLing</h1>
+  </header>
+
+  <div class="settings">
+    <label class="check">
+      <input type="checkbox" id="toggle-assist">
+      <span class="check-title">Answer automatically</span>
+      <span class="check-desc">Finds the question and types the answer</span>
+    </label>
+    <label class="check">
+      <input type="checkbox" id="toggle-dryrun">
+      <span class="check-title">Dry run</span>
+      <span class="check-desc">Finds the answer but does not type it</span>
+    </label>
+    <label class="check">
+      <input type="checkbox" id="toggle-translate">
+      <span class="check-title">Translate new words online</span>
+      <span class="check-desc">Looks up unknown words online</span>
+    </label>
+  </div>
+
+  <div class="tally">
+    <div>
+      <p class="tally-main"><strong id="stat-words">0</strong> words learned</p>
+      <p><span class="ok" id="stat-correct">0</span> correct, <span class="bad" id="stat-wrong">0</span> wrong</p>
+    </div>
+  </div>
+
+  <button id="btn-solve">Answer this word</button>
+  <div class="secondary-actions">
+    <button id="btn-export" title="Download learned words as a JSON file">Export</button>
+    <button id="btn-clear" title="Delete all learned words">Delete</button>
+  </div>
+
+  <p class="status-bar" id="status-message">Checking the page...</p>
+
+  <script src="config.js"></script>
+  <script src="db.js"></script>
+  <script src="translator.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

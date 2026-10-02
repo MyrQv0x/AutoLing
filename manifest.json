@@ -1,0 +1,57 @@
+{
+  "manifest_version": 3,
+  "name": "AutoLing",
+  "version": "1.0.0",
+  "description": "AutoLing - Vocabulary practice assistant for instaling.pl with local learning storage and typing simulation.",
+  "permissions": [
+    "storage",
+    "activeTab"
+  ],
+  "host_permissions": [
+    "https://instaling.pl/*",
+    "https://translate.googleapis.com/*",
+    "https://api.mymemory.translated.net/*"
+  ],
+  "background": {
+    "service_worker": "src/background.js"
+  },
+  "action": {
+    "default_popup": "src/popup.html",
+    "default_title": "AutoLing",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "48": "icons/icon-48.png",
+      "128": "icons/icon-128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon-16.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://instaling.pl/*"
+      ],
+      "js": [
+        "src/config.js",
+        "src/db.js",
+        "src/typer.js",
+        "src/translator.js",
+        "src/content.js"
+      ],
+      "run_at": "document_end"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "data/pl_en.json"
+      ],
+      "matches": [
+        "https://instaling.pl/*"
+      ]
+    }
+  ]
+}
