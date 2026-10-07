@@ -1,4 +1,3 @@
-
 class PolishStemmer {
   constructor(dictionary = {}) {
     this.dictionary = dictionary;
@@ -46,7 +45,6 @@ class PolishStemmer {
       { suffix: 'ie', replace: '' },
       { suffix: 'owi', replace: '' },
 
-      // Adjective gender endings (czerwona -> czerwony, czerwone -> czerwony)
       { suffix: 'a', replace: 'y' },
       { suffix: 'a', replace: 'i' },
       { suffix: 'e', replace: 'y' },

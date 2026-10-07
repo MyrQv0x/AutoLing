@@ -1,4 +1,3 @@
-
 chrome.runtime.onInstalled.addListener(async (details) => {
   const SETTINGS_KEY = 'autoling_settings';
   const WORDS_KEY = 'autoling_words_db';
@@ -19,14 +18,11 @@ chrome.runtime.onInstalled.addListener(async (details) => {
       [WORDS_KEY]: {},
     });
   }
-
-  console.log(`[AutoLing] Service worker initialized. Reason: ${details.reason}`);
 });
 
 try {
   importScripts('translator.js');
 } catch (e) {
-  console.warn('[AutoLing] importScripts translator.js note:', e);
 }
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
@@ -54,7 +50,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           try {
             translation = await fetchOnlineTranslation(clean, sentence, exclude);
           } catch (e) {
-            console.warn('[AutoLing] fetchOnlineTranslation error:', e);
           }
         }
 

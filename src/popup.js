@@ -1,4 +1,3 @@
-
 document.addEventListener('DOMContentLoaded', async () => {
   const db = new (window.AutoLingDB || AutoLingDB)();
 
@@ -8,15 +7,37 @@ document.addEventListener('DOMContentLoaded', async () => {
   const statWords = document.getElementById('stat-words');
   const statCorrect = document.getElementById('stat-correct');
   const statWrong = document.getElementById('stat-wrong');
+  const statAccuracy = document.getElementById('stat-accuracy');
   const btnSolve = document.getElementById('btn-solve');
   const btnExport = document.getElementById('btn-export');
   const btnClear = document.getElementById('btn-clear');
   const statusMessage = document.getElementById('status-message');
+  const headerStatusBadge = document.getElementById('header-status-badge');
+  const headerStatusText = document.getElementById('header-status-text');
 
-  function setStatus(text, type = 'info') {
+  function setStatus(text, type = 'info', isClickable = false) {
     statusMessage.textContent = text;
-    statusMessage.className = `status-bar ${type}`;
+    statusMessage.className = `status-bar ${type}${isClickable ? ' clickable' : ''}`;
+
+    if (headerStatusBadge && headerStatusText) {
+      if (type === 'success') {
+        headerStatusBadge.className = 'header-status active';
+        headerStatusText.textContent = 'Active';
+      } else if (type === 'alert') {
+        headerStatusBadge.className = 'header-status warning';
+        headerStatusText.textContent = 'Standby';
+      } else {
+        headerStatusBadge.className = 'header-status';
+        headerStatusText.textContent = 'Ready';
+      }
+    }
   }
+
+  statusMessage.addEventListener('click', () => {
+    if (statusMessage.classList.contains('clickable')) {
+      chrome.tabs.create({ url: 'https://instaling.pl/' });
+    }
+  });
 
   async function refreshUI() {
     try {
@@ -31,6 +52,12 @@ document.addEventListener('DOMContentLoaded', async () => {
       statWords.textContent = stats.totalWords.toLocaleString();
       statCorrect.textContent = stats.totalCorrect.toLocaleString();
       statWrong.textContent = stats.totalWrong.toLocaleString();
+
+      if (statAccuracy) {
+        const total = stats.totalCorrect + stats.totalWrong;
+        statAccuracy.textContent = total > 0 ? `${Math.round((stats.totalCorrect / total) * 100)}%` : '-';
+        statAccuracy.parentElement.classList.toggle('empty', total === 0);
+      }
     } catch (err) {
       console.error('[Popup] Failed to load data:', err);
       setStatus('Error loading settings', 'alert');
@@ -41,14 +68,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     try {
       const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
       if (!tab || !tab.url || !tab.url.includes('instaling.pl')) {
-        setStatus('Open instaling.pl to start', 'alert');
+        setStatus('Open instaling.pl to start', 'alert', true);
         btnSolve.disabled = true;
-        btnSolve.style.opacity = '0.5';
         return;
       }
 
       btnSolve.disabled = false;
-      btnSolve.style.opacity = '1.0';
 
       try {
         const response = await chrome.tabs.sendMessage(tab.id, { action: 'GET_STATUS' });

@@ -1,4 +1,3 @@
-
 const SafeEvent = typeof Event !== 'undefined'
   ? Event
   : class MockEvent {

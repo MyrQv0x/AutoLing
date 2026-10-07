@@ -1,4 +1,3 @@
-
 (function () {
   if (window.__autoLingInjected) return;
   window.__autoLingInjected = true;
@@ -268,7 +267,6 @@
           }
         }
       } catch (e) {
-        console.warn('[AutoLing] Translation request error:', e);
       }
     }
 
@@ -359,7 +357,6 @@
           const normPrompt = db.normalizePrompt(exercisePrompt);
 
           if (outcome === 'SYNONYM') {
-            console.log(`[AutoLing] Synonym detected for "${exercisePrompt}" (attempted: "${lastTypedAnswer}"). Not saving as correct, removing it from the DB.`);
             if (lastTypedAnswer) {
               if (!attemptedSynonymsByPrompt[normPrompt]) attemptedSynonymsByPrompt[normPrompt] = new Set();
               attemptedSynonymsByPrompt[normPrompt].add(db.normalizeAnswer(lastTypedAnswer));
@@ -368,13 +365,11 @@
             updateBadge(`Synonym: "${lastTypedAnswer}" - Not saved. Will retry with alternative.`, 'warning');
             lastProcessedKey = null;
           } else if (outcome === 'CORRECT') {
-            console.log(`[AutoLing] Correct answer recorded for: "${exercisePrompt}" -> "${feedback.canonicalWord}"`);
             await db.recordCorrect(exercisePrompt, feedback.canonicalWord);
             if (attemptedSynonymsByPrompt[normPrompt]) delete attemptedSynonymsByPrompt[normPrompt];
             updateBadge(`Correct: ${feedback.canonicalWord}`, 'success');
             lastProcessedKey = null;
           } else {
-            console.log(`[AutoLing] Canonical answer learned for: "${exercisePrompt}" -> "${feedback.canonicalWord}"`);
             await db.recordWrong(exercisePrompt, feedback.canonicalWord, lastTypedAnswer);
             if (attemptedSynonymsByPrompt[normPrompt]) delete attemptedSynonymsByPrompt[normPrompt];
             updateBadge(`Learned: ${feedback.canonicalWord}`, 'warning');
@@ -413,13 +408,10 @@
       lastProcessedKey = exerciseKey;
       currentExercise = exercise;
 
-      console.log(`[AutoLing] Exercise detected: Prompt="${exercise.prompt}", Excluded=${JSON.stringify(excludedList)}, SynonymActive=${isSynonymActive}`);
-
       if (exercise.inputEl.value && exercise.inputEl.value.trim().length > 0) {
         const normInput = db.normalizeAnswer(exercise.inputEl.value);
         const isKnownSynonym = isSynonymActive || (normInput && excludedList.includes(normInput));
         if (!isKnownSynonym) {
-          console.log('[AutoLing] Manual user text detected in field. Skipping auto-fill.');
           updateBadge('Manual typing active', 'info');
           return;
         }
@@ -457,14 +449,12 @@
       }
 
       if (!answerToType) {
-        console.log(`[AutoLing] No translation found for: "${exercise.prompt}" (excluded: ${excludedList.join(', ')}). Waiting for site answer.`);
         updateBadge(`Unknown / No alternative for "${exercise.prompt}"`, 'unknown');
         lastProcessedKey = null;
         return;
       }
 
       if (config.DRY_RUN || settings.dryRun) {
-        console.log(`[AutoLing] [DRY RUN] Would type: "${answerToType}" (${sourceLabel}) for prompt "${exercise.prompt}"`);
         updateBadge(`[Dry Run] "${answerToType}" (${sourceLabel})`, 'dry');
         lastTypedAnswer = answerToType;
         return;
@@ -476,7 +466,6 @@
       const success = await typer.typeText(exercise.inputEl, answerToType);
       if (success) {
         updateBadge(`Ready: "${answerToType}" (${sourceLabel})`, badgeType);
-        console.log(`[AutoLing] Keystrokes dispatched for "${answerToType}"`);
       }
     } finally {
       isScanning = false;

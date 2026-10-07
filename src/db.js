@@ -1,4 +1,3 @@
-
 class AutoLingDB {
   constructor(config = (typeof AutoLingConfig !== 'undefined' ? AutoLingConfig : null)) {
     this.config = config || {
@@ -71,7 +70,6 @@ class AutoLingDB {
         this.cachedDictionary = await response.json();
       }
     } catch (e) {
-      console.warn('[AutoLingDB] Could not load offline fallback dictionary:', e);
       this.cachedDictionary = {};
     }
     return this.cachedDictionary || {};
@@ -230,7 +228,6 @@ class AutoLingDB {
     }
 
     await this._saveAllWords(words);
-    return words[polish] || words[candidates[0]];
   }
 
   async recordWrong(rawPrompt, canonicalAnswer, typedAnswer = null) {

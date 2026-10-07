@@ -53,6 +53,18 @@
       color: var(--ink);
     }
 
+    .header-status {
+      color: var(--pencil);
+    }
+
+    .header-status.active {
+      color: var(--green);
+    }
+
+    .header-status.warning {
+      color: var(--red);
+    }
+
     .settings {
       display: grid;
       gap: var(--cell);
@@ -123,6 +135,49 @@
       font-weight: 600;
     }
 
+    .grade {
+      position: relative;
+      display: grid;
+      place-items: center;
+      width: 64px;
+      height: 48px;
+      flex: none;
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--red);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .grade svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      overflow: visible;
+    }
+
+    .grade path {
+      fill: none;
+      stroke: var(--red);
+      stroke-width: 1.6;
+      stroke-linecap: round;
+      stroke-dasharray: 190;
+      stroke-dashoffset: 0;
+      animation: draw 450ms ease-out 150ms backwards;
+    }
+
+    .grade.empty {
+      visibility: hidden;
+    }
+
+    @keyframes draw {
+      from { stroke-dashoffset: 190; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .grade path { animation: none; }
+    }
+
     button {
       height: 32px;
       font: inherit;
@@ -189,11 +244,17 @@
       color: var(--red);
     }
 
+    .status-bar.clickable {
+      color: var(--ink);
+      text-decoration: underline;
+      cursor: pointer;
+    }
   </style>
 </head>
 <body>
   <header>
     <h1>AutoLing</h1>
+    <span class="header-status" id="header-status-badge"><span id="header-status-text">Ready</span></span>
   </header>
 
   <div class="settings">
@@ -218,6 +279,12 @@
     <div>
       <p class="tally-main"><strong id="stat-words">0</strong> words learned</p>
       <p><span class="ok" id="stat-correct">0</span> correct, <span class="bad" id="stat-wrong">0</span> wrong</p>
+    </div>
+    <div class="grade empty" title="Correct answers">
+      <span id="stat-accuracy">-</span>
+      <svg viewBox="0 0 64 48" aria-hidden="true">
+        <path d="M50 9C40 3 16 4 8 15 1 25 9 40 30 42 50 44 62 34 59 21 57 13 47 7 36 6"/>
+      </svg>
     </div>
   </div>
 
