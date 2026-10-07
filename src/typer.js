@@ -51,7 +51,7 @@ class HumanTyper {
       },
     };
     this.isTyping = false;
-    this._abortRequested = false;
+    this._activeSessionId = 0;
   }
 
   _sleep(ms) {
@@ -63,7 +63,7 @@ class HumanTyper {
   }
 
   cancel() {
-    this._abortRequested = true;
+    this._activeSessionId++;
     this.isTyping = false;
   }
 
@@ -140,13 +140,9 @@ class HumanTyper {
 
   async typeText(inputEl, text, options = {}) {
     if (!inputEl || typeof text !== 'string') return false;
-    if (this.isTyping) {
-      this.cancel();
-      await this._sleep(30);
-    }
 
+    const sessionId = ++this._activeSessionId;
     this.isTyping = true;
-    this._abortRequested = false;
 
     const minDelay = options.minDelay ?? this.config.TYPING_SPEED.MIN_DELAY_MS;
     const maxDelay = options.maxDelay ?? this.config.TYPING_SPEED.MAX_DELAY_MS;
@@ -159,10 +155,13 @@ class HumanTyper {
       }
 
       await this._sleep(this._getRandomInt(Math.max(1, focusPause - 40), focusPause + 40));
-      if (this._abortRequested) return false;
+      if (this._activeSessionId !== sessionId) return false;
 
       if (typeof inputEl.setRangeText === 'function' && inputEl.value && inputEl.value.length > 0) {
         inputEl.setRangeText('', 0, inputEl.value.length, 'end');
+        if (typeof inputEl.setSelectionRange === 'function') {
+          inputEl.setSelectionRange(0, 0);
+        }
         try {
           inputEl.dispatchEvent(new SafeInputEvent('input', {
             inputType: 'deleteContentBackward',
@@ -173,9 +172,10 @@ class HumanTyper {
           inputEl.dispatchEvent(new SafeEvent('input', { bubbles: true, cancelable: false }));
         }
       }
+      if (this._activeSessionId !== sessionId) return false;
 
       for (let i = 0; i < text.length; i++) {
-        if (this._abortRequested) return false;
+        if (this._activeSessionId !== sessionId) return false;
 
         const char = text[i];
         const eventInfo = this.getCharEventDetails(char);
@@ -218,10 +218,16 @@ class HumanTyper {
         } catch (e) {
         }
 
+        if (this._activeSessionId !== sessionId) return false;
+
         if (typeof inputEl.setRangeText === 'function') {
-          const start = inputEl.selectionStart ?? (inputEl.value ? inputEl.value.length : 0);
-          const end = inputEl.selectionEnd ?? start;
+          const currentLen = inputEl.value ? inputEl.value.length : 0;
+          const start = typeof inputEl.selectionStart === 'number' ? inputEl.selectionStart : currentLen;
+          const end = typeof inputEl.selectionEnd === 'number' ? inputEl.selectionEnd : start;
           inputEl.setRangeText(char, start, end, 'end');
+          if (typeof inputEl.setSelectionRange === 'function') {
+            inputEl.setSelectionRange(start + char.length, start + char.length);
+          }
         }
 
         try {
@@ -256,13 +262,16 @@ class HumanTyper {
         }
 
         await this._sleep(delay);
+        if (this._activeSessionId !== sessionId) return false;
       }
 
       inputEl.dispatchEvent(new SafeEvent('change', { bubbles: true }));
 
       return true;
     } finally {
-      this.isTyping = false;
+      if (this._activeSessionId === sessionId) {
+        this.isTyping = false;
+      }
     }
   }
 }

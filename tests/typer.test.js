@@ -142,3 +142,25 @@ test('HumanTyper supports cancellation', async () => {
   assert.equal(completed, false, 'Typing should be cancelled');
   assert.ok(mockInput.value.length < 'supercalifragilistic'.length, 'Should not finish all characters');
 });
+
+test('Concurrent typeText calls never interleave characters', async () => {
+  const typer = new HumanTyper({
+    TYPING_SPEED: {
+      MIN_DELAY_MS: 5,
+      MAX_DELAY_MS: 10,
+      PUNCTUATION_PAUSE_MS: 5,
+      INITIAL_FOCUS_PAUSE_MS: 5,
+    },
+  });
+
+  const mockInput = createMockInput();
+  const p1 = typer.typeText(mockInput, 'antiques');
+  await new Promise(r => setTimeout(r, 15));
+  const p2 = typer.typeText(mockInput, 'antiques');
+
+  const [res1, res2] = await Promise.all([p1, p2]);
+
+  assert.equal(res1, false, 'First call should be aborted by session invalidation');
+  assert.equal(res2, true, 'Second call should finish');
+  assert.equal(mockInput.value, 'antiques', 'Value must be strictly "antiques" with zero interleaved characters');
+});
