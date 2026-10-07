@@ -104,6 +104,20 @@ const Config = {
       '#start_session_button',
       '#continue_session_button'
     ],
+
+    SYNONYM_INDICATOR: [
+      '.synonim',
+      '#synonim',
+      '.synonym',
+      '#synonym',
+      '#answer_page.synonim',
+      '#check_feedback.synonim',
+      '#answer_result.synonim',
+      '.answer_result .synonim',
+      '#answer_page .synonim',
+      '.answer_synonym',
+      '.wrong_synonym'
+    ],
   },
 };
 

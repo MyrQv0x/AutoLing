@@ -14,8 +14,9 @@
   let observer = null;
   let debounceTimer = null;
   let badgeEl = null;
+  let isScanning = false;
 
-  console.log('[AutoLing] Content script loaded on instaling.pl');
+  const attemptedSynonymsByPrompt = {};
 
   function queryFirst(selectors) {
     if (!selectors) return null;
@@ -72,6 +73,54 @@
     };
   }
 
+  function detectSynonymState() {
+    const synEl = queryFirst(config.SELECTORS.SYNONYM_INDICATOR);
+    if (synEl) return true;
+
+    const canonicalWordEl = queryFirst(config.SELECTORS.CANONICAL_WORD);
+    if (canonicalWordEl) {
+      const text = getCleanText(canonicalWordEl).trim().toLowerCase();
+      if (text === 'synonim' || text === 'synonim!' || text === 'synonym' || text === 'synonym!') return true;
+      if (/\bsynonim\b|\bsynonym\b/i.test(text)) return true;
+    }
+
+    const feedbackPageEl = queryFirst(config.SELECTORS.FEEDBACK_PAGE);
+    if (feedbackPageEl) {
+      const text = (feedbackPageEl.textContent || feedbackPageEl.innerText || '').toLowerCase();
+      if (/\bsynonim\b|\bsynonym\b/i.test(text)) return true;
+    }
+
+    const notices = document.querySelectorAll(
+      '.alert, .message, .notification, .info, .feedback, #check_feedback, .answer_result, #answer_msg, .answer_message, [class*="synon"]'
+    );
+    for (const notice of notices) {
+      const txt = (notice.textContent || notice.innerText || '').toLowerCase();
+      if (/\bsynonim\b|\bsynonym\b/i.test(txt)) {
+        return true;
+      }
+    }
+
+    const textNodes = document.querySelectorAll('div, span, p, h1, h2, h3, h4, h5, h6, b, strong, em, button');
+    for (const el of textNodes) {
+      if (el.children.length <= 1) {
+        const txt = (el.innerText || el.textContent || '').trim().toLowerCase();
+        if (txt === 'synonim' || txt === 'synonim!' || txt === 'synonym' || txt === 'synonym!') {
+          return true;
+        }
+      }
+    }
+
+    const bodyText = document.body ? (document.body.innerText || '') : '';
+    if (/\bSynonim\b/i.test(bodyText)) {
+      const lines = bodyText.split('\n').map(l => l.trim().toLowerCase());
+      if (lines.some(l => l === 'synonim' || l === 'synonim!' || l === 'synonym' || l === 'synonym!')) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
   function detectFeedbackState() {
     const canonicalWordEl = queryFirst(config.SELECTORS.CANONICAL_WORD);
     const feedbackPageEl = queryFirst(config.SELECTORS.FEEDBACK_PAGE);
@@ -82,13 +131,40 @@
     const isInputHidden = !inputEl || !document.contains(inputEl) || window.getComputedStyle(inputEl).display === 'none';
 
     if (isNextBtnVisible && (isInputHidden || feedbackPageEl)) {
-      let canonicalWord = getCleanText(canonicalWordEl);
-      if (!canonicalWord && lastTypedAnswer) {
-        canonicalWord = lastTypedAnswer;
+      if (detectSynonymState()) {
+        return {
+          canonicalWord: 'Synonim',
+          isSynonym: true,
+          feedbackEl: feedbackPageEl,
+        };
       }
+
+      let canonicalWord = getCleanText(canonicalWordEl);
+      if (canonicalWord && /\bsynonim\b|\bsynonym\b/i.test(canonicalWord)) {
+        return {
+          canonicalWord: 'Synonim',
+          isSynonym: true,
+          feedbackEl: feedbackPageEl,
+        };
+      }
+
+      if (!canonicalWord && lastTypedAnswer) {
+        const correctEl = queryFirst(config.SELECTORS.CORRECT_INDICATOR);
+        const bodyText = document.body ? document.body.innerText : '';
+        const isExplicitlyCorrect = Boolean(correctEl) ||
+          bodyText.includes('Dobrze!') ||
+          bodyText.includes('Brawo!') ||
+          bodyText.includes('Świetnie!');
+
+        if (isExplicitlyCorrect) {
+          canonicalWord = lastTypedAnswer;
+        }
+      }
+
       if (canonicalWord) {
         return {
           canonicalWord,
+          isSynonym: false,
           feedbackEl: feedbackPageEl,
         };
       }
@@ -97,12 +173,12 @@
   }
 
   function evaluateFeedbackOutcome(canonicalWord) {
+    if (detectSynonymState() || (canonicalWord && /\bsynonim\b|\bsynonym\b/i.test(canonicalWord))) {
+      return 'SYNONYM';
+    }
+
     const normCanonical = db.normalizeAnswer(canonicalWord);
     const normTyped = db.normalizeAnswer(lastTypedAnswer);
-
-    if (normTyped && normCanonical && normTyped === normCanonical) {
-      return 'CORRECT';
-    }
 
     const correctEl = queryFirst(config.SELECTORS.CORRECT_INDICATOR);
     const wrongEl = queryFirst(config.SELECTORS.WRONG_INDICATOR);
@@ -118,7 +194,85 @@
       return 'CORRECT';
     }
 
-    return (normTyped && normTyped === normCanonical) ? 'CORRECT' : 'WRONG';
+    if (normTyped && normCanonical && normTyped === normCanonical && normCanonical !== 'synonim') {
+      return 'CORRECT';
+    }
+
+    return 'WRONG';
+  }
+
+  async function getAlternativeAnswer(prompt, sentence, excludedAnswers = []) {
+    const normExcluded = excludedAnswers.map(x => db.normalizeAnswer(x)).filter(Boolean);
+
+    const dbResult = await db.lookup(prompt, null, normExcluded);
+    if (dbResult && dbResult.answer) {
+      const normAns = db.normalizeAnswer(dbResult.answer);
+      if (normAns && !normExcluded.includes(normAns)) {
+        return {
+          answer: dbResult.answer,
+          source: dbResult.source === 'db' ? 'DB (alt)' : 'Dict (alt)',
+          badgeType: dbResult.source === 'db' ? 'success' : 'dict',
+        };
+      }
+    }
+
+    try {
+      const dict = await db.loadFallbackDictionary();
+      if (typeof PolishStemmer !== 'undefined') {
+        const stemmer = new PolishStemmer(dict);
+        const candidates = db.getCandidates(prompt);
+        for (const cand of candidates) {
+          const stemRes = stemmer.stemAndLookup(cand);
+          if (stemRes && stemRes.answer) {
+            const alts = (typeof cleanTranslationAlternatives === 'function')
+              ? cleanTranslationAlternatives(stemRes.answer, sentence)
+              : [stemRes.answer];
+            for (const alt of alts) {
+              const normAlt = db.normalizeAnswer(alt);
+              if (normAlt && !normExcluded.includes(normAlt)) {
+                return {
+                  answer: alt,
+                  source: 'Stemmer (alt)',
+                  badgeType: 'dict',
+                };
+              }
+            }
+          }
+        }
+      }
+    } catch (e) {
+    }
+
+    const settings = await db.getSettings();
+    if ((config.ALLOW_ONLINE_TRANSLATION ?? true) && settings.allowOnlineTranslation !== false) {
+      try {
+        const resp = await chrome.runtime.sendMessage({
+          action: 'TRANSLATE_WORD',
+          text: prompt,
+          sentence: sentence,
+          exclude: normExcluded,
+        });
+        if (resp && resp.success && resp.translation) {
+          const alts = (typeof cleanTranslationAlternatives === 'function')
+            ? cleanTranslationAlternatives(resp.translation, sentence)
+            : [resp.translation];
+          for (const alt of alts) {
+            const normAlt = db.normalizeAnswer(alt);
+            if (normAlt && !normExcluded.includes(normAlt)) {
+              return {
+                answer: alt,
+                source: 'Translator (alt)',
+                badgeType: 'warning',
+              };
+            }
+          }
+        }
+      } catch (e) {
+        console.warn('[AutoLing] Translation request error:', e);
+      }
+    }
+
+    return null;
   }
 
   function escapeHtml(str) {
@@ -182,136 +336,157 @@
   }
 
   async function scanPage() {
+    if (isScanning || typer.isTyping) {
+      return;
+    }
+
     const settings = await db.getSettings();
     if (!settings.enabled) {
       updateBadge('Off', 'disabled');
       return;
     }
 
-    const feedback = detectFeedbackState();
-    if (feedback) {
-      if (!isFeedbackHandled && currentExercise && currentExercise.prompt) {
-        isFeedbackHandled = true;
-        const outcome = evaluateFeedbackOutcome(feedback.canonicalWord);
+    isScanning = true;
+    try {
+      const isSynonymActive = detectSynonymState();
 
-        if (outcome === 'CORRECT') {
-          console.log(`[AutoLing] Correct answer recorded for: "${currentExercise.prompt}" -> "${feedback.canonicalWord}"`);
-          await db.recordCorrect(currentExercise.prompt, feedback.canonicalWord);
-          updateBadge(`Correct: ${feedback.canonicalWord}`, 'success');
-        } else {
-          console.log(`[AutoLing] Canonical answer learned for: "${currentExercise.prompt}" -> "${feedback.canonicalWord}"`);
-          await db.recordWrong(currentExercise.prompt, feedback.canonicalWord, lastTypedAnswer);
-          updateBadge(`Learned: ${feedback.canonicalWord}`, 'warning');
+      const feedback = detectFeedbackState();
+      if (feedback) {
+        const exercisePrompt = (currentExercise && currentExercise.prompt) || getCleanText(queryFirst(config.SELECTORS.PROMPT_WORD));
+        if (!isFeedbackHandled && exercisePrompt) {
+          isFeedbackHandled = true;
+          const outcome = evaluateFeedbackOutcome(feedback.canonicalWord);
+          const normPrompt = db.normalizePrompt(exercisePrompt);
+
+          if (outcome === 'SYNONYM') {
+            console.log(`[AutoLing] Synonym detected for "${exercisePrompt}" (attempted: "${lastTypedAnswer}"). Not saving as correct, removing it from the DB.`);
+            if (lastTypedAnswer) {
+              if (!attemptedSynonymsByPrompt[normPrompt]) attemptedSynonymsByPrompt[normPrompt] = new Set();
+              attemptedSynonymsByPrompt[normPrompt].add(db.normalizeAnswer(lastTypedAnswer));
+              await db.removeRejectedSynonym(exercisePrompt, lastTypedAnswer);
+            }
+            updateBadge(`Synonym: "${lastTypedAnswer}" - Not saved. Will retry with alternative.`, 'warning');
+            lastProcessedKey = null;
+          } else if (outcome === 'CORRECT') {
+            console.log(`[AutoLing] Correct answer recorded for: "${exercisePrompt}" -> "${feedback.canonicalWord}"`);
+            await db.recordCorrect(exercisePrompt, feedback.canonicalWord);
+            if (attemptedSynonymsByPrompt[normPrompt]) delete attemptedSynonymsByPrompt[normPrompt];
+            updateBadge(`Correct: ${feedback.canonicalWord}`, 'success');
+            lastProcessedKey = null;
+          } else {
+            console.log(`[AutoLing] Canonical answer learned for: "${exercisePrompt}" -> "${feedback.canonicalWord}"`);
+            await db.recordWrong(exercisePrompt, feedback.canonicalWord, lastTypedAnswer);
+            if (attemptedSynonymsByPrompt[normPrompt]) delete attemptedSynonymsByPrompt[normPrompt];
+            updateBadge(`Learned: ${feedback.canonicalWord}`, 'warning');
+            lastProcessedKey = null;
+          }
         }
+        return;
+      }
+
+      if (isFeedbackHandled) {
+        isFeedbackHandled = false;
+        currentExercise = null;
+      }
+
+      const exercise = detectExercise();
+      if (!exercise || !exercise.prompt || !exercise.inputEl) {
+        return;
+      }
+
+      const normPrompt = db.normalizePrompt(exercise.prompt);
+      if (!attemptedSynonymsByPrompt[normPrompt]) {
+        attemptedSynonymsByPrompt[normPrompt] = new Set();
+      }
+
+      if (isSynonymActive && lastTypedAnswer) {
+        attemptedSynonymsByPrompt[normPrompt].add(db.normalizeAnswer(lastTypedAnswer));
+      }
+
+      const excludedList = Array.from(attemptedSynonymsByPrompt[normPrompt]);
+      const exerciseKey = `${exercise.prompt}::${exercise.sentence}::${excludedList.sort().join(',')}`;
+
+      if (exerciseKey === lastProcessedKey && !isSynonymActive) {
+        return;
+      }
+
+      lastProcessedKey = exerciseKey;
+      currentExercise = exercise;
+
+      console.log(`[AutoLing] Exercise detected: Prompt="${exercise.prompt}", Excluded=${JSON.stringify(excludedList)}, SynonymActive=${isSynonymActive}`);
+
+      if (exercise.inputEl.value && exercise.inputEl.value.trim().length > 0) {
+        const normInput = db.normalizeAnswer(exercise.inputEl.value);
+        const isKnownSynonym = isSynonymActive || (normInput && excludedList.includes(normInput));
+        if (!isKnownSynonym) {
+          console.log('[AutoLing] Manual user text detected in field. Skipping auto-fill.');
+          updateBadge('Manual typing active', 'info');
+          return;
+        }
+      }
+
+      let answerToType = null;
+      let sourceLabel = null;
+      let badgeType = 'dict';
+
+      if (excludedList.length > 0 || isSynonymActive) {
+        updateBadge(`Finding synonym alternative for "${exercise.prompt}"...`, 'warning');
+        const alt = await getAlternativeAnswer(exercise.prompt, exercise.sentence, excludedList);
+        if (alt && alt.answer) {
+          answerToType = alt.answer;
+          sourceLabel = alt.source;
+          badgeType = alt.badgeType;
+        }
+      } else {
+        let lookupResult = await db.lookup(exercise.prompt);
+        if (lookupResult && lookupResult.answer) {
+          answerToType = lookupResult.answer;
+          sourceLabel = lookupResult.source === 'db' ? 'DB' : 'Dict';
+          badgeType = lookupResult.source === 'db' ? 'success' : 'dict';
+        }
+
+        if (!answerToType && (config.AUTO_TRANSLATE_UNKNOWN ?? true) && settings.autoTranslate !== false) {
+          updateBadge(`Translating: "${exercise.prompt}"...`, 'info');
+          const alt = await getAlternativeAnswer(exercise.prompt, exercise.sentence, []);
+          if (alt && alt.answer) {
+            answerToType = alt.answer;
+            sourceLabel = alt.source;
+            badgeType = alt.badgeType;
+          }
+        }
+      }
+
+      if (!answerToType) {
+        console.log(`[AutoLing] No translation found for: "${exercise.prompt}" (excluded: ${excludedList.join(', ')}). Waiting for site answer.`);
+        updateBadge(`Unknown / No alternative for "${exercise.prompt}"`, 'unknown');
         lastProcessedKey = null;
-      }
-      return;
-    }
-
-    if (isFeedbackHandled) {
-      isFeedbackHandled = false;
-      currentExercise = null;
-    }
-
-    const exercise = detectExercise();
-    if (!exercise || !exercise.prompt || !exercise.inputEl) {
-      return;
-    }
-
-    const exerciseKey = `${exercise.prompt}::${exercise.sentence}`;
-    if (exerciseKey === lastProcessedKey) {
-      return;
-    }
-
-    currentExercise = exercise;
-    lastProcessedKey = exerciseKey;
-
-    console.log(`[AutoLing] Exercise detected: Prompt="${exercise.prompt}", Sentence="${exercise.sentence}"`);
-
-    if (exercise.inputEl.value && exercise.inputEl.value.trim().length > 0) {
-      console.log('[AutoLing] Manual user text detected in field. Skipping auto-fill.');
-      updateBadge('Manual typing active', 'info');
-      return;
-    }
-
-    let lookupResult = await db.lookup(exercise.prompt);
-    let answerToType = lookupResult ? lookupResult.answer : null;
-    let sourceLabel = lookupResult ? (lookupResult.source === 'db' ? 'DB' : 'Dict') : null;
-    let badgeType = lookupResult ? (lookupResult.source === 'db' ? 'success' : 'dict') : 'dict';
-
-    if (!answerToType && (config.AUTO_TRANSLATE_UNKNOWN ?? true) && settings.autoTranslate !== false) {
-      updateBadge(`Translating: "${exercise.prompt}"...`, 'info');
-
-      try {
-        const dict = await db.loadFallbackDictionary();
-        if (typeof PolishStemmer !== 'undefined') {
-          const stemmer = new PolishStemmer(dict);
-          const candidates = db.getCandidates(exercise.prompt);
-          for (const cand of candidates) {
-            const stemResult = stemmer.stemAndLookup(cand);
-            if (stemResult && stemResult.answer) {
-              const cleaned = (typeof cleanTranslation === 'function')
-                ? cleanTranslation(stemResult.answer, exercise.sentence)
-                : stemResult.answer;
-              if (cleaned) {
-                answerToType = cleaned;
-                sourceLabel = 'Stemmer';
-                badgeType = 'dict';
-                break;
-              }
-            }
-          }
-        }
-      } catch (e) {
+        return;
       }
 
-      if (!answerToType && (config.ALLOW_ONLINE_TRANSLATION ?? true) && settings.allowOnlineTranslation !== false) {
-        try {
-          const resp = await chrome.runtime.sendMessage({
-            action: 'TRANSLATE_WORD',
-            text: exercise.prompt,
-            sentence: exercise.sentence,
-          });
-          if (resp && resp.success && resp.translation) {
-            const cleaned = (typeof cleanTranslation === 'function')
-              ? cleanTranslation(resp.translation, exercise.sentence)
-              : resp.translation;
-            if (cleaned) {
-              answerToType = cleaned;
-              sourceLabel = 'Translator';
-              badgeType = 'warning';
-            }
-          }
-        } catch (e) {
-          console.warn('[AutoLing] Translation request error:', e);
-        }
+      if (config.DRY_RUN || settings.dryRun) {
+        console.log(`[AutoLing] [DRY RUN] Would type: "${answerToType}" (${sourceLabel}) for prompt "${exercise.prompt}"`);
+        updateBadge(`[Dry Run] "${answerToType}" (${sourceLabel})`, 'dry');
+        lastTypedAnswer = answerToType;
+        return;
       }
-    }
 
-    if (!answerToType) {
-      console.log(`[AutoLing] No translation found for: "${exercise.prompt}". Waiting for site answer.`);
-      updateBadge(`Unknown: "${exercise.prompt}"`, 'unknown');
-      return;
-    }
-
-    if (config.DRY_RUN || settings.dryRun) {
-      console.log(`[AutoLing] [DRY RUN] Would type: "${answerToType}" (${sourceLabel}) for prompt "${exercise.prompt}"`);
-      updateBadge(`[Dry Run] "${answerToType}" (${sourceLabel})`, 'dry');
+      updateBadge(`Typing: "${answerToType}" (${sourceLabel})...`, badgeType);
       lastTypedAnswer = answerToType;
-      return;
-    }
 
-    updateBadge(`Typing: "${answerToType}" (${sourceLabel})...`, badgeType);
-    lastTypedAnswer = answerToType;
-
-    const success = await typer.typeText(exercise.inputEl, answerToType);
-    if (success) {
-      updateBadge(`Ready: "${answerToType}" (${sourceLabel})`, badgeType);
-      console.log(`[AutoLing] Keystrokes dispatched for "${answerToType}"`);
+      const success = await typer.typeText(exercise.inputEl, answerToType);
+      if (success) {
+        updateBadge(`Ready: "${answerToType}" (${sourceLabel})`, badgeType);
+        console.log(`[AutoLing] Keystrokes dispatched for "${answerToType}"`);
+      }
+    } finally {
+      isScanning = false;
     }
   }
 
   function onMutation() {
+    if (typer.isTyping) {
+      return;
+    }
     if (debounceTimer) clearTimeout(debounceTimer);
     debounceTimer = setTimeout(() => {
       scanPage().catch(err => console.error('[AutoLing] Scan error:', err));
@@ -336,59 +511,26 @@
       if (message.action === 'SOLVE_CURRENT') {
         const exercise = detectExercise();
         if (exercise && exercise.prompt && exercise.inputEl) {
-          let answer = null;
-          let source = null;
+          const normPrompt = db.normalizePrompt(exercise.prompt);
+          const isSynonymActive = detectSynonymState();
+          if (isSynonymActive && lastTypedAnswer) {
+            if (!attemptedSynonymsByPrompt[normPrompt]) attemptedSynonymsByPrompt[normPrompt] = new Set();
+            attemptedSynonymsByPrompt[normPrompt].add(db.normalizeAnswer(lastTypedAnswer));
+          }
+          const excludedList = Array.from(attemptedSynonymsByPrompt[normPrompt] || []);
 
-          const lookup = await db.lookup(exercise.prompt);
-          if (lookup && lookup.answer) {
-            answer = lookup.answer;
-            source = lookup.source;
-          } else {
-            try {
-              const dict = await db.loadFallbackDictionary();
-              if (typeof PolishStemmer !== 'undefined') {
-                const stemmer = new PolishStemmer(dict);
-                const candidates = db.getCandidates(exercise.prompt);
-                for (const cand of candidates) {
-                  const stemRes = stemmer.stemAndLookup(cand);
-                  if (stemRes && stemRes.answer) {
-                    const cleaned = (typeof cleanTranslation === 'function')
-                      ? cleanTranslation(stemRes.answer, exercise.sentence)
-                      : stemRes.answer;
-                    if (cleaned) {
-                      answer = cleaned;
-                      source = 'stemmer';
-                      break;
-                    }
-                  }
-                }
-              }
-            } catch (e) {}
-
-            if (!answer) {
-              try {
-                const resp = await chrome.runtime.sendMessage({
-                  action: 'TRANSLATE_WORD',
-                  text: exercise.prompt,
-                  sentence: exercise.sentence,
-                });
-                if (resp && resp.success && resp.translation) {
-                  const cleaned = (typeof cleanTranslation === 'function')
-                    ? cleanTranslation(resp.translation, exercise.sentence)
-                    : resp.translation;
-                  if (cleaned) {
-                    answer = cleaned;
-                    source = 'translator';
-                  }
-                }
-              } catch (e) {}
+          let alt = await getAlternativeAnswer(exercise.prompt, exercise.sentence, excludedList);
+          if (!alt && excludedList.length === 0) {
+            const lookup = await db.lookup(exercise.prompt);
+            if (lookup && lookup.answer) {
+              alt = { answer: lookup.answer, source: lookup.source };
             }
           }
 
-          if (answer) {
-            lastTypedAnswer = answer;
-            await typer.typeText(exercise.inputEl, answer);
-            sendResponse({ success: true, answer, source });
+          if (alt && alt.answer) {
+            lastTypedAnswer = alt.answer;
+            await typer.typeText(exercise.inputEl, alt.answer);
+            sendResponse({ success: true, answer: alt.answer, source: alt.source });
             return;
           }
           sendResponse({ success: false, reason: 'Word could not be translated' });

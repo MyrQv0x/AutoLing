@@ -30,6 +30,7 @@ test('Config defines all necessary DOM selectors as arrays', () => {
     'DONT_KNOW_NEW',
     'SESSION_RESULT',
     'START_SESSION_BTN',
+    'SYNONYM_INDICATOR',
   ];
 
   for (const sel of expectedSelectors) {

@@ -161,6 +161,19 @@ class HumanTyper {
       await this._sleep(this._getRandomInt(Math.max(1, focusPause - 40), focusPause + 40));
       if (this._abortRequested) return false;
 
+      if (typeof inputEl.setRangeText === 'function' && inputEl.value && inputEl.value.length > 0) {
+        inputEl.setRangeText('', 0, inputEl.value.length, 'end');
+        try {
+          inputEl.dispatchEvent(new SafeInputEvent('input', {
+            inputType: 'deleteContentBackward',
+            bubbles: true,
+            cancelable: false,
+          }));
+        } catch (e) {
+          inputEl.dispatchEvent(new SafeEvent('input', { bubbles: true, cancelable: false }));
+        }
+      }
+
       for (let i = 0; i < text.length; i++) {
         if (this._abortRequested) return false;
 

@@ -113,9 +113,15 @@ class AutoLingDB {
     return Array.from(set);
   }
 
-  async lookup(rawPrompt, explicitDictionary = null) {
+  async lookup(rawPrompt, explicitDictionary = null, excludeAnswers = []) {
     const polish = this.normalizePrompt(rawPrompt);
     if (!polish) return null;
+
+    const normExclude = new Set(
+      (Array.isArray(excludeAnswers) ? excludeAnswers : [excludeAnswers])
+        .map(x => this.normalizeAnswer(x))
+        .filter(Boolean)
+    );
 
     const candidates = this.getCandidates(rawPrompt);
     const words = await this.getAllWords();
@@ -123,20 +129,31 @@ class AutoLingDB {
     for (const cand of candidates) {
       if (words[cand]) {
         const entry = words[cand];
-        const answer = entry.preferred || entry.english || (entry.englishList && entry.englishList[0]);
-        if (answer) {
-          return {
-            answer: answer.trim(),
-            source: 'db',
-            confidence: 1.0,
-            stats: {
-              correctCount: entry.correctCount || 0,
-              wrongCount: entry.wrongCount || 0,
-              lastSeen: entry.lastSeen || 0,
-            },
-            entry,
-            matchedCandidate: cand,
-          };
+        const options = [];
+        if (entry.preferred) options.push(entry.preferred);
+        if (entry.english && !options.includes(entry.english)) options.push(entry.english);
+        if (Array.isArray(entry.englishList)) {
+          for (const item of entry.englishList) {
+            if (item && !options.includes(item)) options.push(item);
+          }
+        }
+
+        for (const ans of options) {
+          const normAns = this.normalizeAnswer(ans);
+          if (normAns && !normExclude.has(normAns)) {
+            return {
+              answer: ans.trim(),
+              source: 'db',
+              confidence: 1.0,
+              stats: {
+                correctCount: entry.correctCount || 0,
+                wrongCount: entry.wrongCount || 0,
+                lastSeen: entry.lastSeen || 0,
+              },
+              entry,
+              matchedCandidate: cand,
+            };
+          }
         }
       }
     }
@@ -146,20 +163,33 @@ class AutoLingDB {
       for (const cand of candidates) {
         const match = dict[cand];
         if (match) {
-          const answer = typeof match === 'string' ? match : (match.english || match[0]);
-          if (answer) {
-            return {
-              answer: answer.trim(),
-              source: 'dict',
-              confidence: 0.9,
-              stats: {
-                correctCount: 0,
-                wrongCount: 0,
-                lastSeen: 0,
-              },
-              entry: null,
-              matchedCandidate: cand,
-            };
+          let options = [];
+          if (typeof match === 'string') {
+            options = (typeof cleanTranslationAlternatives === 'function')
+              ? cleanTranslationAlternatives(match)
+              : match.split(/[;/,\n]+/).map(p => p.trim()).filter(Boolean);
+          } else if (Array.isArray(match)) {
+            options = match;
+          } else if (match.english) {
+            options = [match.english];
+          }
+
+          for (const opt of options) {
+            const normOpt = this.normalizeAnswer(opt);
+            if (normOpt && !normExclude.has(normOpt)) {
+              return {
+                answer: opt.trim(),
+                source: 'dict',
+                confidence: 0.9,
+                stats: {
+                  correctCount: 0,
+                  wrongCount: 0,
+                  lastSeen: 0,
+                },
+                entry: null,
+                matchedCandidate: cand,
+              };
+            }
           }
         }
       }
@@ -236,6 +266,41 @@ class AutoLingDB {
 
     await this._saveAllWords(words);
     return words[polish] || words[candidates[0]];
+  }
+
+  async removeRejectedSynonym(rawPrompt, rejectedWord) {
+    const polish = this.normalizePrompt(rawPrompt);
+    const rejected = this.normalizeAnswer(rejectedWord);
+    if (!polish || !rejected) return;
+
+    const candidates = this.getCandidates(rawPrompt);
+    const words = await this.getAllWords();
+    let modified = false;
+
+    for (const cand of candidates) {
+      if (words[cand]) {
+        const entry = words[cand];
+        if (Array.isArray(entry.englishList)) {
+          entry.englishList = entry.englishList.filter(w => this.normalizeAnswer(w) !== rejected);
+        }
+        if (this.normalizeAnswer(entry.preferred) === rejected) {
+          entry.preferred = (entry.englishList && entry.englishList.length > 0) ? entry.englishList[0] : null;
+          modified = true;
+        }
+        if (this.normalizeAnswer(entry.english) === rejected) {
+          entry.english = (entry.englishList && entry.englishList.length > 0) ? entry.englishList[0] : null;
+          modified = true;
+        }
+        if (!entry.preferred && !entry.english && (!entry.englishList || entry.englishList.length === 0)) {
+          delete words[cand];
+          modified = true;
+        }
+      }
+    }
+
+    if (modified) {
+      await this._saveAllWords(words);
+    }
   }
 
   async getStats() {

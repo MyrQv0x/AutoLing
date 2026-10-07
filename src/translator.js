@@ -119,21 +119,11 @@ function extractCandidates(prompt) {
   return candidates;
 }
 
-function cleanTranslation(translation, sentence = '') {
-  if (!translation || typeof translation !== 'string') return '';
-  let word = translation.trim();
-
-  if (word.includes(';')) {
-    word = word.split(';')[0].trim();
-  } else if (word.includes('/')) {
-    word = word.split('/')[0].trim();
-  } else if (word.includes(',')) {
-    word = word.split(',')[0].trim();
-  }
-
-  word = word.replace(/\([^)]*\)/g, '').trim();
-
+function cleanSingleWord(raw, sentence = '') {
+  if (!raw || typeof raw !== 'string') return '';
+  let word = raw.replace(/\([^)]*\)/g, '').trim();
   word = word.replace(/^[.,;:!?"'„”]+|[.,;:!?"'„”]+$/g, '').trim().toLowerCase();
+  if (!word) return '';
 
   if (sentence) {
     const sLower = sentence.toLowerCase();
@@ -152,7 +142,6 @@ function cleanTranslation(translation, sentence = '') {
     }
 
     const hasArticleBeforeBlank = /\b(a|an|the)\s+([._-]+|[a-z0-9_]*luka\b|\[[^\]]*\]|\.\.\.)/i.test(sLower);
-
     if (hasArticleBeforeBlank) {
       if (word.startsWith('a ')) word = word.slice(2).trim();
       else if (word.startsWith('an ')) word = word.slice(3).trim();
@@ -163,27 +152,74 @@ function cleanTranslation(translation, sentence = '') {
   return word;
 }
 
-async function fetchOnlineTranslation(text, sentence = '') {
+function cleanTranslationAlternatives(translation, sentence = '') {
+  if (!translation || typeof translation !== 'string') return [];
+  const parts = translation.split(/[;/,\n]+/).map(p => p.trim()).filter(Boolean);
+  const results = [];
+
+  for (const part of parts) {
+    const cleaned = cleanSingleWord(part, sentence);
+    if (cleaned && !results.includes(cleaned)) {
+      results.push(cleaned);
+    }
+  }
+
+  return results;
+}
+
+function cleanTranslation(translation, sentence = '') {
+  const alts = cleanTranslationAlternatives(translation, sentence);
+  return alts.length > 0 ? alts[0] : '';
+}
+
+async function fetchOnlineTranslation(text, sentence = '', exclude = []) {
   if (!text || typeof text !== 'string') return null;
   const clean = text.trim();
   if (!clean) return null;
 
+  const normExclude = new Set(
+    (Array.isArray(exclude) ? exclude : [exclude])
+      .map(x => (typeof x === 'string' ? x.trim().toLowerCase() : ''))
+      .filter(Boolean)
+  );
+
   const candidates = extractCandidates(clean);
 
   for (const candidate of candidates) {
+    const discoveredWords = [];
+
     try {
-      const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=pl&tl=en&dt=t&q=${encodeURIComponent(candidate)}`;
+      const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=pl&tl=en&dt=t&dt=at&dt=bd&q=${encodeURIComponent(candidate)}`;
       const response = await fetch(url);
       if (response.ok) {
         const data = await response.json();
-        if (data && data[0]) {
-          const raw = Array.isArray(data[0])
-            ? data[0].map(item => (item && item[0]) ? item[0] : '').join('')
-            : (data[0][0] && data[0][0][0] ? data[0][0][0] : '');
-          if (raw) {
-            const cleaned = cleanTranslation(raw, sentence);
-            if (cleaned && cleaned.toLowerCase() !== candidate.toLowerCase()) {
-              return cleaned;
+        if (data) {
+          if (data[0]) {
+            const raw = Array.isArray(data[0])
+              ? data[0].map(item => (item && item[0]) ? item[0] : '').join('')
+              : (data[0][0] && data[0][0][0] ? data[0][0][0] : '');
+            if (raw) discoveredWords.push(raw);
+          }
+
+          if (Array.isArray(data[1])) {
+            for (const group of data[1]) {
+              if (Array.isArray(group) && Array.isArray(group[1])) {
+                for (const syn of group[1]) {
+                  if (typeof syn === 'string') discoveredWords.push(syn);
+                }
+              }
+            }
+          }
+
+          if (Array.isArray(data[5])) {
+            for (const item of data[5]) {
+              if (Array.isArray(item) && Array.isArray(item[2])) {
+                for (const alt of item[2]) {
+                  if (Array.isArray(alt) && typeof alt[0] === 'string') {
+                    discoveredWords.push(alt[0]);
+                  }
+                }
+              }
             }
           }
         }
@@ -196,15 +232,29 @@ async function fetchOnlineTranslation(text, sentence = '') {
       const response = await fetch(url);
       if (response.ok) {
         const data = await response.json();
-        if (data && data.responseData && data.responseData.translatedText) {
-          const raw = data.responseData.translatedText;
-          const cleaned = cleanTranslation(raw, sentence);
-          if (cleaned && cleaned.toLowerCase() !== candidate.toLowerCase()) {
-            return cleaned;
+        if (data) {
+          if (data.responseData && data.responseData.translatedText) {
+            discoveredWords.push(data.responseData.translatedText);
+          }
+          if (Array.isArray(data.matches)) {
+            for (const match of data.matches) {
+              if (match && typeof match.translation === 'string') {
+                discoveredWords.push(match.translation);
+              }
+            }
           }
         }
       }
     } catch (e) {
+    }
+
+    for (const discovered of discoveredWords) {
+      const cleanedOptions = cleanTranslationAlternatives(discovered, sentence);
+      for (const opt of cleanedOptions) {
+        if (opt && opt.toLowerCase() !== candidate.toLowerCase() && !normExclude.has(opt.toLowerCase())) {
+          return opt;
+        }
+      }
     }
   }
 
@@ -217,6 +267,8 @@ const rootScope = (typeof globalThis !== 'undefined')
 
 rootScope.PolishStemmer = PolishStemmer;
 rootScope.extractCandidates = extractCandidates;
+rootScope.cleanSingleWord = cleanSingleWord;
+rootScope.cleanTranslationAlternatives = cleanTranslationAlternatives;
 rootScope.cleanTranslation = cleanTranslation;
 rootScope.fetchOnlineTranslation = fetchOnlineTranslation;
 
@@ -224,6 +276,8 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     PolishStemmer,
     extractCandidates,
+    cleanSingleWord,
+    cleanTranslationAlternatives,
     cleanTranslation,
     fetchOnlineTranslation,
   };

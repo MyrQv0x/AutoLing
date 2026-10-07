@@ -37,17 +37,22 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       } else if (message.action === 'TRANSLATE_WORD') {
         const text = message.text;
         const sentence = message.sentence || '';
+        const exclude = Array.isArray(message.exclude) ? message.exclude : (message.exclude ? [message.exclude] : []);
         const clean = typeof text === 'string' ? text.trim() : '';
         if (!clean) {
           sendResponse({ success: false, reason: 'Empty text' });
           return;
         }
 
+        const normExclude = new Set(
+          exclude.map(x => (typeof x === 'string' ? x.trim().toLowerCase() : '')).filter(Boolean)
+        );
+
         let translation = null;
 
         if (typeof fetchOnlineTranslation === 'function') {
           try {
-            translation = await fetchOnlineTranslation(clean, sentence);
+            translation = await fetchOnlineTranslation(clean, sentence, exclude);
           } catch (e) {
             console.warn('[AutoLing] fetchOnlineTranslation error:', e);
           }
@@ -55,19 +60,38 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
         if (!translation) {
           try {
-            const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=pl&tl=en&dt=t&q=${encodeURIComponent(clean)}`;
+            const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=pl&tl=en&dt=t&dt=at&dt=bd&q=${encodeURIComponent(clean)}`;
             const res = await fetch(url);
             if (res.ok) {
               const data = await res.json();
+              const discovered = [];
               if (data && data[0]) {
                 const raw = Array.isArray(data[0])
                   ? data[0].map(item => (item && item[0]) ? item[0] : '').join('')
                   : (data[0][0] && data[0][0][0] ? data[0][0][0] : '');
-                if (raw) {
-                  translation = (typeof cleanTranslation === 'function')
-                    ? cleanTranslation(raw, sentence)
-                    : raw.trim().toLowerCase();
+                if (raw) discovered.push(raw);
+              }
+              if (data && Array.isArray(data[1])) {
+                for (const g of data[1]) {
+                  if (Array.isArray(g) && Array.isArray(g[1])) {
+                    for (const s of g[1]) {
+                      if (typeof s === 'string') discovered.push(s);
+                    }
+                  }
                 }
+              }
+
+              for (const disc of discovered) {
+                const cleanedList = (typeof cleanTranslationAlternatives === 'function')
+                  ? cleanTranslationAlternatives(disc, sentence)
+                  : [disc.trim().toLowerCase()];
+                for (const cl of cleanedList) {
+                  if (cl && cl !== clean.toLowerCase() && !normExclude.has(cl)) {
+                    translation = cl;
+                    break;
+                  }
+                }
+                if (translation) break;
               }
             }
           } catch (e) {
@@ -80,11 +104,27 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             const res = await fetch(url);
             if (res.ok) {
               const data = await res.json();
+              const discovered = [];
               if (data && data.responseData && data.responseData.translatedText) {
-                const raw = data.responseData.translatedText;
-                translation = (typeof cleanTranslation === 'function')
-                  ? cleanTranslation(raw, sentence)
-                  : raw.trim().toLowerCase();
+                discovered.push(data.responseData.translatedText);
+              }
+              if (data && Array.isArray(data.matches)) {
+                for (const m of data.matches) {
+                  if (m && typeof m.translation === 'string') discovered.push(m.translation);
+                }
+              }
+
+              for (const disc of discovered) {
+                const cleanedList = (typeof cleanTranslationAlternatives === 'function')
+                  ? cleanTranslationAlternatives(disc, sentence)
+                  : [disc.trim().toLowerCase()];
+                for (const cl of cleanedList) {
+                  if (cl && cl !== clean.toLowerCase() && !normExclude.has(cl)) {
+                    translation = cl;
+                    break;
+                  }
+                }
+                if (translation) break;
               }
             }
           } catch (e) {
