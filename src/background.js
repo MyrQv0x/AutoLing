@@ -99,7 +99,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
               for (const disc of discovered) {
                 const cleanedList = (typeof cleanTranslationAlternatives === 'function')
-                  ? cleanTranslationAlternatives(disc, sentence)
+                  ? cleanTranslationAlternatives(disc, sentence, clean)
                   : [disc.trim().toLowerCase()];
                 for (const cl of cleanedList) {
                   if (cl && cl !== clean.toLowerCase() && !normExclude.has(cl)) {

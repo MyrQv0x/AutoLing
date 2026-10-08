@@ -17,6 +17,7 @@
 
   const attemptedSynonymsByPrompt = {};
   const attemptedTyposByPrompt = {};
+  const attemptedCaseFixesByPrompt = {};
 
   function isVisible(el) {
     if (!el) return false;
@@ -157,6 +158,37 @@
     return false;
   }
 
+  function detectCaseErrorState() {
+    const caseEl = queryFirst(config.SELECTORS.WRONG_CASE_INDICATOR);
+    if (caseEl && isVisible(caseEl)) return true;
+
+    const canonicalWordEl = queryFirst(config.SELECTORS.CANONICAL_WORD);
+    if (canonicalWordEl && isVisible(canonicalWordEl)) {
+      const text = getCleanText(canonicalWordEl).trim().toLowerCase();
+      if (/\bz[lł]a\s+wielko[sś][cć]\s+liter\b|\bwrong\s+case\b/i.test(text)) return true;
+    }
+
+    const feedbackPageEl = queryFirst(config.SELECTORS.FEEDBACK_PAGE);
+    if (feedbackPageEl && isVisible(feedbackPageEl)) {
+      const text = (feedbackPageEl.textContent || feedbackPageEl.innerText || '').toLowerCase();
+      if (/\bz[lł]a\s+wielko[sś][cć]\s+liter\b|\bwrong\s+case\b/i.test(text)) return true;
+    }
+
+    const notices = document.querySelectorAll(
+      '.alert, .message, .notification, .info, .feedback, #check_feedback, .answer_result, #answer_msg, .answer_message, [class*="wielkosc"], [class*="wielkość"], [class*="case"]'
+    );
+    for (const notice of notices) {
+      if (isVisible(notice)) {
+        const txt = (notice.textContent || notice.innerText || '').toLowerCase();
+        if (/\bz[lł]a\s+wielko[sś][cć]\s+liter\b|\bwrong\s+case\b/i.test(txt)) {
+          return true;
+        }
+      }
+    }
+
+    return false;
+  }
+
   function detectFeedbackState() {
     const inputEl = queryFirst(config.SELECTORS.INPUT_FIELD);
     const checkBtn = queryFirst(config.SELECTORS.CHECK_BUTTON);
@@ -178,10 +210,21 @@
       return null;
     }
 
+    if (detectCaseErrorState()) {
+      return {
+        canonicalWord: 'Zła wielkość liter',
+        isWrongCase: true,
+        isTypo: false,
+        isSynonym: false,
+        feedbackEl: feedbackPageEl,
+      };
+    }
+
     if (detectTypoState()) {
       return {
         canonicalWord: 'Literówka',
         isTypo: true,
+        isWrongCase: false,
         isSynonym: false,
         feedbackEl: feedbackPageEl,
       };
@@ -191,16 +234,27 @@
       return {
         canonicalWord: 'Synonim',
         isSynonym: true,
+        isWrongCase: false,
         isTypo: false,
         feedbackEl: feedbackPageEl,
       };
     }
 
     let canonicalWord = canonicalWordEl ? getCleanText(canonicalWordEl) : '';
+    if (canonicalWord && /\bz[lł]a\s+wielko[sś][cć]\s+liter\b|\bwrong\s+case\b/i.test(canonicalWord)) {
+      return {
+        canonicalWord: 'Zła wielkość liter',
+        isWrongCase: true,
+        isTypo: false,
+        isSynonym: false,
+        feedbackEl: feedbackPageEl,
+      };
+    }
     if (canonicalWord && /\bliter[oó]wka\b/i.test(canonicalWord)) {
       return {
         canonicalWord: 'Literówka',
         isTypo: true,
+        isWrongCase: false,
         isSynonym: false,
         feedbackEl: feedbackPageEl,
       };
@@ -209,6 +263,7 @@
       return {
         canonicalWord: 'Synonim',
         isSynonym: true,
+        isWrongCase: false,
         isTypo: false,
         feedbackEl: feedbackPageEl,
       };
@@ -230,6 +285,7 @@
         canonicalWord,
         isSynonym: false,
         isTypo: false,
+        isWrongCase: false,
         feedbackEl: feedbackPageEl,
       };
     }
@@ -238,6 +294,10 @@
   }
 
   function evaluateFeedbackOutcome(canonicalWord) {
+    if (detectCaseErrorState() || (canonicalWord && /\bz[lł]a\s+wielko[sś][cć]\s+liter\b|\bwrong\s+case\b/i.test(canonicalWord))) {
+      return 'WRONG_CASE';
+    }
+
     if (detectTypoState() || (canonicalWord && /\bliter[oó]wka\b/i.test(canonicalWord))) {
       return 'LITEROWKA';
     }
@@ -263,20 +323,36 @@
       return 'CORRECT';
     }
 
-    if (normTyped && normCanonical && normTyped === normCanonical && normCanonical !== 'synonim' && normCanonical !== 'literowka' && normCanonical !== 'literówka') {
+    if (normTyped && normCanonical && normTyped === normCanonical && normCanonical !== 'synonim' && normCanonical !== 'literowka' && normCanonical !== 'literówka' && !/zla wielkosc liter/i.test(normCanonical)) {
       return 'CORRECT';
     }
 
     return 'WRONG';
   }
 
-  async function getAlternativeAnswer(prompt, sentence, excludedAnswers = [], typoWords = []) {
+  async function getAlternativeAnswer(prompt, sentence, excludedAnswers = [], typoWords = [], caseFixWords = []) {
     const normExcluded = excludedAnswers.map(x => db.normalizeAnswer(x)).filter(Boolean);
+
+    let caseVariations = [];
+    const getCaseVarsFn = (typeof generateCaseVariations === 'function')
+      ? generateCaseVariations
+      : (typeof window !== 'undefined' && typeof window.generateCaseVariations === 'function' ? window.generateCaseVariations : null);
+
+    if (getCaseVarsFn && Array.isArray(caseFixWords) && caseFixWords.length > 0) {
+      for (const cw of caseFixWords) {
+        const vars = getCaseVarsFn(cw, prompt, sentence, caseFixWords);
+        for (const v of vars) {
+          if (!caseVariations.includes(v) && !caseFixWords.includes(v)) {
+            caseVariations.push(v);
+          }
+        }
+      }
+    }
 
     const dbResult = await db.lookup(prompt, null, normExcluded);
     if (dbResult && dbResult.answer) {
       const normAns = db.normalizeAnswer(dbResult.answer);
-      if (normAns && !normExcluded.includes(normAns)) {
+      if (normAns && !normExcluded.includes(normAns) && (!caseFixWords.length || !caseFixWords.includes(dbResult.answer))) {
         return {
           answer: dbResult.answer,
           source: dbResult.source === 'db' ? 'DB (alt)' : 'Dict (alt)',
@@ -295,11 +371,11 @@
           const stemRes = stemmer.stemAndLookup(cand);
           if (stemRes && stemRes.answer) {
             const alts = (typeof cleanTranslationAlternatives === 'function')
-              ? cleanTranslationAlternatives(stemRes.answer, sentence)
+              ? cleanTranslationAlternatives(stemRes.answer, sentence, prompt)
               : [stemRes.answer];
             for (const alt of alts) {
               const normAlt = db.normalizeAnswer(alt);
-              if (normAlt && !normExcluded.includes(normAlt)) {
+              if (normAlt && !normExcluded.includes(normAlt) && (!caseFixWords.length || !caseFixWords.includes(alt))) {
                 return {
                   answer: alt,
                   source: 'Stemmer (alt)',
@@ -311,6 +387,32 @@
         }
       }
     } catch (e) {
+    }
+
+    if (caseVariations.length > 0) {
+      if (dict && typeof dict === 'object') {
+        for (const v of caseVariations) {
+          for (const rawPl in dict) {
+            const trans = dict[rawPl];
+            if (typeof trans === 'string') {
+              const parts = trans.split(/[;/,\n]+/).map(p => p.trim());
+              if (parts.includes(v)) {
+                return {
+                  answer: v,
+                  source: 'Case Fix (dict)',
+                  badgeType: 'dict',
+                };
+              }
+            }
+          }
+        }
+      }
+
+      return {
+        answer: caseVariations[0],
+        source: 'Case Fix (var)',
+        badgeType: 'warning',
+      };
     }
 
     let spellingVariations = [];
@@ -358,11 +460,11 @@
         });
         if (resp && resp.success && resp.translation) {
           const alts = (typeof cleanTranslationAlternatives === 'function')
-            ? cleanTranslationAlternatives(resp.translation, sentence)
+            ? cleanTranslationAlternatives(resp.translation, sentence, prompt)
             : [resp.translation];
           for (const alt of alts) {
             const normAlt = db.normalizeAnswer(alt);
-            if (normAlt && !normExcluded.includes(normAlt)) {
+            if (normAlt && !normExcluded.includes(normAlt) && (!caseFixWords.length || !caseFixWords.includes(alt))) {
               return {
                 answer: alt,
                 source: 'Translator (alt)',
@@ -467,7 +569,17 @@
           const outcome = evaluateFeedbackOutcome(feedback.canonicalWord);
           const normPrompt = db.normalizePrompt(exercisePrompt);
 
-          if (outcome === 'LITEROWKA') {
+          if (outcome === 'WRONG_CASE') {
+            if (lastTypedAnswer) {
+              if (!attemptedCaseFixesByPrompt[normPrompt]) attemptedCaseFixesByPrompt[normPrompt] = new Set();
+              attemptedCaseFixesByPrompt[normPrompt].add(lastTypedAnswer);
+              await db.removeRejectedSynonym(exercisePrompt, lastTypedAnswer);
+              updateBadge(`Zła wielkość liter: "${lastTypedAnswer}" - Not saved. Retrying with adjusted case.`, 'warning');
+            } else {
+              updateBadge('Zła wielkość liter detected - retrying with adjusted case.', 'warning');
+            }
+            lastProcessedKey = null;
+          } else if (outcome === 'LITEROWKA') {
             if (lastTypedAnswer) {
               if (!attemptedSynonymsByPrompt[normPrompt]) attemptedSynonymsByPrompt[normPrompt] = new Set();
               attemptedSynonymsByPrompt[normPrompt].add(db.normalizeAnswer(lastTypedAnswer));
@@ -493,12 +605,14 @@
             await db.recordCorrect(exercisePrompt, feedback.canonicalWord);
             if (attemptedSynonymsByPrompt[normPrompt]) delete attemptedSynonymsByPrompt[normPrompt];
             if (attemptedTyposByPrompt[normPrompt]) delete attemptedTyposByPrompt[normPrompt];
+            if (attemptedCaseFixesByPrompt[normPrompt]) delete attemptedCaseFixesByPrompt[normPrompt];
             updateBadge(`Correct: ${feedback.canonicalWord}`, 'success');
             lastProcessedKey = null;
           } else {
             await db.recordWrong(exercisePrompt, feedback.canonicalWord, lastTypedAnswer);
             if (attemptedSynonymsByPrompt[normPrompt]) delete attemptedSynonymsByPrompt[normPrompt];
             if (attemptedTyposByPrompt[normPrompt]) delete attemptedTyposByPrompt[normPrompt];
+            if (attemptedCaseFixesByPrompt[normPrompt]) delete attemptedCaseFixesByPrompt[normPrompt];
             updateBadge(`Learned: ${feedback.canonicalWord}`, 'warning');
             lastProcessedKey = null;
           }
@@ -524,10 +638,14 @@
       if (!attemptedTyposByPrompt[normPrompt]) {
         attemptedTyposByPrompt[normPrompt] = new Set();
       }
+      if (!attemptedCaseFixesByPrompt[normPrompt]) {
+        attemptedCaseFixesByPrompt[normPrompt] = new Set();
+      }
 
       const excludedList = Array.from(attemptedSynonymsByPrompt[normPrompt]);
       const typoList = Array.from(attemptedTyposByPrompt[normPrompt]);
-      const exerciseKey = `${exercise.prompt}::${exercise.sentence}::${excludedList.sort().join(',')}`;
+      const caseFixList = Array.from(attemptedCaseFixesByPrompt[normPrompt]);
+      const exerciseKey = `${exercise.prompt}::${exercise.sentence}::${excludedList.sort().join(',')}::${caseFixList.sort().join(',')}`;
 
       if (exerciseKey === lastProcessedKey) {
         return;
@@ -535,7 +653,8 @@
 
       if (exercise.inputEl.value && exercise.inputEl.value.trim().length > 0) {
         const normInput = db.normalizeAnswer(exercise.inputEl.value);
-        const isKnownExcluded = normInput && excludedList.includes(normInput);
+        const rawInput = exercise.inputEl.value.trim();
+        const isKnownExcluded = (normInput && excludedList.includes(normInput)) || caseFixList.includes(rawInput);
         if (!isKnownExcluded) {
           updateBadge('Manual typing active', 'info');
           return;
@@ -549,13 +668,16 @@
       let sourceLabel = null;
       let badgeType = 'dict';
 
-      const hasExclusions = excludedList.length > 0 || typoList.length > 0;
+      const hasExclusions = excludedList.length > 0 || typoList.length > 0 || caseFixList.length > 0;
       if (hasExclusions) {
+        const isCaseRetry = caseFixList.length > 0;
         const isTypoRetry = typoList.length > 0;
-        updateBadge(isTypoRetry
-          ? `Retrying with variation for "${exercise.prompt}"...`
-          : `Finding synonym alternative for "${exercise.prompt}"...`, 'warning');
-        const alt = await getAlternativeAnswer(exercise.prompt, exercise.sentence, excludedList, typoList);
+        updateBadge(isCaseRetry
+          ? `Adjusting letter casing for "${exercise.prompt}"...`
+          : (isTypoRetry
+            ? `Retrying with variation for "${exercise.prompt}"...`
+            : `Finding synonym alternative for "${exercise.prompt}"...`), 'warning');
+        const alt = await getAlternativeAnswer(exercise.prompt, exercise.sentence, excludedList, typoList, caseFixList);
         if (alt && alt.answer) {
           answerToType = alt.answer;
           sourceLabel = alt.source;
@@ -635,20 +757,27 @@
         const exercise = detectExercise();
         if (exercise && exercise.prompt && exercise.inputEl) {
           const normPrompt = db.normalizePrompt(exercise.prompt);
+          const isCaseActive = detectCaseErrorState();
           const isSynonymActive = detectSynonymState();
           const isTypoActive = detectTypoState();
-          if ((isSynonymActive || isTypoActive) && lastTypedAnswer) {
-            if (!attemptedSynonymsByPrompt[normPrompt]) attemptedSynonymsByPrompt[normPrompt] = new Set();
-            attemptedSynonymsByPrompt[normPrompt].add(db.normalizeAnswer(lastTypedAnswer));
-            if (isTypoActive) {
-              if (!attemptedTyposByPrompt[normPrompt]) attemptedTyposByPrompt[normPrompt] = new Set();
-              attemptedTyposByPrompt[normPrompt].add(db.normalizeAnswer(lastTypedAnswer));
+          if ((isCaseActive || isSynonymActive || isTypoActive) && lastTypedAnswer) {
+            if (isCaseActive) {
+              if (!attemptedCaseFixesByPrompt[normPrompt]) attemptedCaseFixesByPrompt[normPrompt] = new Set();
+              attemptedCaseFixesByPrompt[normPrompt].add(lastTypedAnswer);
+            } else {
+              if (!attemptedSynonymsByPrompt[normPrompt]) attemptedSynonymsByPrompt[normPrompt] = new Set();
+              attemptedSynonymsByPrompt[normPrompt].add(db.normalizeAnswer(lastTypedAnswer));
+              if (isTypoActive) {
+                if (!attemptedTyposByPrompt[normPrompt]) attemptedTyposByPrompt[normPrompt] = new Set();
+                attemptedTyposByPrompt[normPrompt].add(db.normalizeAnswer(lastTypedAnswer));
+              }
             }
           }
           const excludedList = Array.from(attemptedSynonymsByPrompt[normPrompt] || []);
           const typoList = Array.from(attemptedTyposByPrompt[normPrompt] || []);
+          const caseFixList = Array.from(attemptedCaseFixesByPrompt[normPrompt] || []);
 
-          let alt = await getAlternativeAnswer(exercise.prompt, exercise.sentence, excludedList, typoList);
+          let alt = await getAlternativeAnswer(exercise.prompt, exercise.sentence, excludedList, typoList, caseFixList);
           if (!alt && excludedList.length === 0) {
             const lookup = await db.lookup(exercise.prompt);
             if (lookup && lookup.answer) {

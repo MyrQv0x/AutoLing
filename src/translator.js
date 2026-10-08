@@ -117,10 +117,28 @@ function extractCandidates(prompt) {
   return candidates;
 }
 
-function cleanSingleWord(raw, sentence = '') {
+const KNOWN_ACRONYMS = new Set([
+  'PIN', 'VIP', 'USA', 'UK', 'ID', 'TV', 'CD', 'DVD', 'EU', 'PC', 'AI', 'ATM',
+  'SIM', 'CEO', 'IQ', 'DIY', 'ASAP', 'FAQ', 'SOS', 'DJ', 'PR', 'HR', 'SMS', 'GPS',
+  'WIFI', 'WI-FI', 'HTML', 'USB', 'PDF', 'RAM', 'ROM', 'FBI', 'CIA', 'NASA', 'NATO',
+  'UN', 'BBC', 'CNN', 'NBA', 'NFL'
+]);
+
+const KNOWN_CAPITALIZED = new Map([
+  ['monday', 'Monday'], ['tuesday', 'Tuesday'], ['wednesday', 'Wednesday'],
+  ['thursday', 'Thursday'], ['friday', 'Friday'], ['saturday', 'Saturday'], ['sunday', 'Sunday'],
+  ['january', 'January'], ['february', 'February'], ['march', 'March'], ['april', 'April'],
+  ['may', 'May'], ['june', 'June'], ['july', 'July'], ['august', 'August'],
+  ['september', 'September'], ['october', 'October'], ['november', 'November'], ['december', 'December'],
+  ['english', 'English'], ['polish', 'Polish'], ['german', 'German'], ['french', 'French'],
+  ['spanish', 'Spanish'], ['italian', 'Italian'], ['chinese', 'Chinese'], ['japanese', 'Japanese'],
+  ['russian', 'Russian'], ['american', 'American'], ['british', 'British'],
+]);
+
+function cleanSingleWord(raw, sentence = '', prompt = '') {
   if (!raw || typeof raw !== 'string') return '';
   let word = raw.replace(/\([^)]*\)/g, '').trim();
-  word = word.replace(/^[.,;:!?"'„”]+|[.,;:!?"'„”]+$/g, '').trim().toLowerCase();
+  word = word.replace(/^[.,;:!?"'„”]+|[.,;:!?"'„”]+$/g, '').trim();
   if (!word) return '';
 
   if (sentence) {
@@ -130,33 +148,69 @@ function cleanSingleWord(raw, sentence = '') {
       sLower.includes('to ___') ||
       sLower.includes('to ......');
 
-    if (hasToBeforeBlank && word.startsWith('to ')) {
+    if (hasToBeforeBlank && /^to\s+/i.test(word)) {
       word = word.slice(3).trim();
     }
 
     const hasModalBeforeBlank = /\b(can|could|should|would|must|may|might|will|shall)\s+([._-]+|[a-z0-9_]*luka\b|\[[^\]]*\]|\.\.\.)/i.test(sLower);
-    if (hasModalBeforeBlank && word.startsWith('to ')) {
+    if (hasModalBeforeBlank && /^to\s+/i.test(word)) {
       word = word.slice(3).trim();
     }
 
     const hasArticleBeforeBlank = /\b(a|an|the)\s+([._-]+|[a-z0-9_]*luka\b|\[[^\]]*\]|\.\.\.)/i.test(sLower);
     if (hasArticleBeforeBlank) {
-      if (word.startsWith('a ')) word = word.slice(2).trim();
-      else if (word.startsWith('an ')) word = word.slice(3).trim();
-      else if (word.startsWith('the ')) word = word.slice(4).trim();
+      if (/^a\s+/i.test(word)) word = word.slice(2).trim();
+      else if (/^an\s+/i.test(word)) word = word.slice(3).trim();
+      else if (/^the\s+/i.test(word)) word = word.slice(4).trim();
+    }
+  }
+
+  const promptUpperTokens = new Set();
+  if (prompt && typeof prompt === 'string') {
+    const pTokens = prompt.split(/[^a-zA-ZąćęłńóśźżĄĆĘŁŃÓŚŹŻ0-9]+/).filter(Boolean);
+    for (const pt of pTokens) {
+      if (pt.length >= 2 && pt === pt.toUpperCase() && !/^\d+$/.test(pt)) {
+        promptUpperTokens.add(pt.toUpperCase());
+      }
+    }
+  }
+
+  const tokens = word.split(/(\s+|[-/])/);
+  const adjustedTokens = tokens.map(tok => {
+    if (!tok || /^\s+$/.test(tok) || tok === '-' || tok === '/') return tok;
+    const upper = tok.toUpperCase();
+    const lower = tok.toLowerCase();
+
+    if (KNOWN_ACRONYMS.has(upper) || promptUpperTokens.has(upper)) {
+      return upper;
+    }
+    if (KNOWN_CAPITALIZED.has(lower)) {
+      return KNOWN_CAPITALIZED.get(lower);
+    }
+    if (tok.length >= 2 && tok === tok.toUpperCase() && !/^\d+$/.test(tok)) {
+      return tok;
+    }
+    return lower;
+  });
+  word = adjustedTokens.join('');
+
+  if (sentence) {
+    const isSentenceStart = /(?:^|[.?!]\s*)(?:[._-]+|[a-z0-9_]*luka\b|\[[^\]]*\]|\.\.\.)/i.test(sentence.trim());
+    if (isSentenceStart && word.length > 0) {
+      word = word.charAt(0).toUpperCase() + word.slice(1);
     }
   }
 
   return word;
 }
 
-function cleanTranslationAlternatives(translation, sentence = '') {
+function cleanTranslationAlternatives(translation, sentence = '', prompt = '') {
   if (!translation || typeof translation !== 'string') return [];
   const parts = translation.split(/[;/,\n]+/).map(p => p.trim()).filter(Boolean);
   const results = [];
 
   for (const part of parts) {
-    const cleaned = cleanSingleWord(part, sentence);
+    const cleaned = cleanSingleWord(part, sentence, prompt);
     if (cleaned && !results.includes(cleaned)) {
       results.push(cleaned);
     }
@@ -165,8 +219,8 @@ function cleanTranslationAlternatives(translation, sentence = '') {
   return results;
 }
 
-function cleanTranslation(translation, sentence = '') {
-  const alts = cleanTranslationAlternatives(translation, sentence);
+function cleanTranslation(translation, sentence = '', prompt = '') {
+  const alts = cleanTranslationAlternatives(translation, sentence, prompt);
   return alts.length > 0 ? alts[0] : '';
 }
 
@@ -247,7 +301,7 @@ async function fetchOnlineTranslation(text, sentence = '', exclude = []) {
     }
 
     for (const discovered of discoveredWords) {
-      const cleanedOptions = cleanTranslationAlternatives(discovered, sentence);
+      const cleanedOptions = cleanTranslationAlternatives(discovered, sentence, clean);
       for (const opt of cleanedOptions) {
         if (opt && opt.toLowerCase() !== candidate.toLowerCase() && !normExclude.has(opt.toLowerCase())) {
           return opt;
@@ -395,6 +449,80 @@ function generateSpellingVariations(rawWord, excluded = []) {
   return variations;
 }
 
+function generateCaseVariations(rawWord, prompt = '', sentence = '', excluded = []) {
+  if (!rawWord || typeof rawWord !== 'string') return [];
+  const clean = rawWord.trim();
+  if (!clean) return [];
+
+  const normExcluded = new Set(
+    (Array.isArray(excluded) ? excluded : [excluded])
+      .map(x => (typeof x === 'string' ? x.trim() : ''))
+      .filter(Boolean)
+  );
+  normExcluded.add(clean);
+
+  const variations = [];
+  function add(v) {
+    if (!v || typeof v !== 'string') return;
+    const trimmed = v.trim();
+    if (trimmed && !normExcluded.has(trimmed) && !variations.includes(trimmed)) {
+      variations.push(trimmed);
+    }
+  }
+
+  const promptUpperTokens = new Set();
+  if (prompt && typeof prompt === 'string') {
+    const pTokens = prompt.split(/[^a-zA-ZąćęłńóśźżĄĆĘŁŃÓŚŹŻ0-9]+/).filter(Boolean);
+    for (const pt of pTokens) {
+      if (pt.length >= 2 && pt === pt.toUpperCase() && !/^\d+$/.test(pt)) {
+        promptUpperTokens.add(pt.toUpperCase());
+      }
+    }
+  }
+
+  const tokens = clean.split(/(\s+|[-/])/);
+
+  // Acronym & prompt uppercase match (e.g. "enter your pin" -> "enter your PIN")
+  const acronymVariant = tokens.map(tok => {
+    if (!tok || /^\s+$/.test(tok) || tok === '-' || tok === '/') return tok;
+    const upper = tok.toUpperCase();
+    if (KNOWN_ACRONYMS.has(upper) || promptUpperTokens.has(upper)) {
+      return upper;
+    }
+    return tok;
+  }).join('');
+  add(acronymVariant);
+
+  if (clean.length > 0) {
+    add(clean.charAt(0).toUpperCase() + clean.slice(1));
+  }
+  if (acronymVariant && acronymVariant.length > 0) {
+    add(acronymVariant.charAt(0).toUpperCase() + acronymVariant.slice(1));
+  }
+
+  const capitalizedVariant = tokens.map(tok => {
+    if (!tok || /^\s+$/.test(tok) || tok === '-' || tok === '/') return tok;
+    const lower = tok.toLowerCase();
+    if (KNOWN_CAPITALIZED.has(lower)) {
+      return KNOWN_CAPITALIZED.get(lower);
+    }
+    return tok;
+  }).join('');
+  add(capitalizedVariant);
+
+  const titleCaseEach = tokens.map(tok => {
+    if (!tok || /^\s+$/.test(tok) || tok === '-' || tok === '/') return tok;
+    return tok.charAt(0).toUpperCase() + tok.slice(1).toLowerCase();
+  }).join('');
+  add(titleCaseEach);
+
+  add(clean.toUpperCase());
+
+  add(clean.toLowerCase());
+
+  return variations;
+}
+
 const rootScope = (typeof globalThis !== 'undefined')
   ? globalThis
   : (typeof self !== 'undefined' ? self : (typeof window !== 'undefined' ? window : {}));
@@ -406,6 +534,7 @@ rootScope.cleanTranslationAlternatives = cleanTranslationAlternatives;
 rootScope.cleanTranslation = cleanTranslation;
 rootScope.fetchOnlineTranslation = fetchOnlineTranslation;
 rootScope.generateSpellingVariations = generateSpellingVariations;
+rootScope.generateCaseVariations = generateCaseVariations;
 
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
@@ -416,5 +545,6 @@ if (typeof module !== 'undefined' && module.exports) {
     cleanTranslation,
     fetchOnlineTranslation,
     generateSpellingVariations,
+    generateCaseVariations,
   };
 }

@@ -116,6 +116,19 @@ const Config = {
       '.answer_literowka',
       '.wrong_literowka'
     ],
+    WRONG_CASE_INDICATOR: [
+      '.zla_wielkosc_liter',
+      '#zla_wielkosc_liter',
+      '.wrong_case',
+      '#wrong_case',
+      '#answer_page.zla_wielkosc_liter',
+      '#check_feedback.zla_wielkosc_liter',
+      '#answer_result.zla_wielkosc_liter',
+      '.answer_result .zla_wielkosc_liter',
+      '#answer_page .zla_wielkosc_liter',
+      '.answer_wrong_case',
+      '.case_error'
+    ],
   },
 };
 
