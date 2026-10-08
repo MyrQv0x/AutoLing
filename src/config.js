@@ -47,7 +47,11 @@ const Config = {
       '#nextword',
       '#next_word',
       '#next_word_button',
-      'button#nextword'
+      'button#nextword',
+      '.btn-next',
+      '.next_word',
+      '#answer_page #nextword',
+      '#answer_page .button'
     ],
     FEEDBACK_PAGE: [
       '#answer_page',
@@ -98,6 +102,19 @@ const Config = {
       '#answer_page .synonim',
       '.answer_synonym',
       '.wrong_synonym'
+    ],
+    TYPO_INDICATOR: [
+      '.literowka',
+      '#literowka',
+      '.typo',
+      '#typo',
+      '#answer_page.literowka',
+      '#check_feedback.literowka',
+      '#answer_result.literowka',
+      '.answer_result .literowka',
+      '#answer_page .literowka',
+      '.answer_literowka',
+      '.wrong_literowka'
     ],
   },
 };

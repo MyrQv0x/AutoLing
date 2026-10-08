@@ -259,6 +259,142 @@ async function fetchOnlineTranslation(text, sentence = '', exclude = []) {
   return null;
 }
 
+function generateSpellingVariations(rawWord, excluded = []) {
+  if (!rawWord || typeof rawWord !== 'string') return [];
+  const word = rawWord.trim().toLowerCase();
+  if (word.length < 2) return [];
+
+  const normExcluded = new Set(
+    (Array.isArray(excluded) ? excluded : [excluded])
+      .map(x => (typeof x === 'string' ? x.trim().toLowerCase() : ''))
+      .filter(Boolean)
+  );
+  normExcluded.add(word);
+
+  const variations = [];
+  function add(v) {
+    if (!v || typeof v !== 'string') return;
+    const clean = v.trim().toLowerCase();
+    if (clean && clean.length >= 2 && !normExcluded.has(clean) && !variations.includes(clean)) {
+      variations.push(clean);
+    }
+  }
+
+  // -our <-> -or (colour <-> color, flavour <-> flavor, harbour <-> harbor)
+  if (word.endsWith('our')) add(word.slice(0, -3) + 'or');
+  if (word.endsWith('ours')) add(word.slice(0, -4) + 'ors');
+  if (word.endsWith('or') && word.length > 3) add(word.slice(0, -2) + 'our');
+  if (word.endsWith('ors') && word.length > 4) add(word.slice(0, -3) + 'ours');
+
+  // -ise <-> -ize (organise <-> organize, realise <-> realize)
+  if (word.endsWith('ise')) add(word.slice(0, -3) + 'ize');
+  if (word.endsWith('ised')) add(word.slice(0, -4) + 'ized');
+  if (word.endsWith('ising')) add(word.slice(0, -5) + 'izing');
+  if (word.endsWith('isation')) add(word.slice(0, -7) + 'ization');
+  if (word.endsWith('ize')) add(word.slice(0, -3) + 'ise');
+  if (word.endsWith('ized')) add(word.slice(0, -4) + 'ised');
+  if (word.endsWith('izing')) add(word.slice(0, -5) + 'ising');
+  if (word.endsWith('ization')) add(word.slice(0, -7) + 'isation');
+
+  // -re <-> -er (theatre <-> theater, centre <-> center, metre <-> meter)
+  if (word.endsWith('re') && word.length > 3) add(word.slice(0, -2) + 'er');
+  if (word.endsWith('er') && word.length > 3) add(word.slice(0, -2) + 're');
+
+  // -ll- <-> -l- (travelling <-> traveling, cancelled <-> canceled)
+  if (word.includes('lling')) add(word.replace(/lling/g, 'ling'));
+  if (word.includes('ling') && !word.includes('lling')) add(word.replace(/ling/g, 'lling'));
+  if (word.includes('lled')) add(word.replace(/lled/g, 'led'));
+  if (word.includes('led') && !word.includes('lled')) add(word.replace(/led/g, 'lled'));
+
+  // -ce <-> -se (practice <-> practise, licence <-> license, defence <-> defense)
+  if (word.endsWith('ce')) add(word.slice(0, -2) + 'se');
+  if (word.endsWith('se')) add(word.slice(0, -2) + 'ce');
+  if (word.endsWith('cence')) add(word.slice(0, -5) + 'cense');
+  if (word.endsWith('cense')) add(word.slice(0, -5) + 'cence');
+  if (word.endsWith('fence')) add(word.slice(0, -5) + 'fense');
+  if (word.endsWith('fense')) add(word.slice(0, -5) + 'fence');
+
+  // -ogue <-> -og (dialogue <-> dialog, catalogue <-> catalog)
+  if (word.endsWith('ogue')) add(word.slice(0, -4) + 'og');
+  if (word.endsWith('og')) add(word.slice(0, -2) + 'ogue');
+
+  // Double letter reductions (e.g. appartment -> apartment, occurence -> occurrence)
+  for (let i = 0; i < word.length - 1; i++) {
+    if (word[i] === word[i + 1]) {
+      const reduced = word.slice(0, i) + word.slice(i + 1);
+      add(reduced);
+    }
+  }
+
+  const doubleConsonants = ['c', 'd', 'f', 'g', 'l', 'm', 'n', 'p', 'r', 's', 't'];
+  for (let i = 0; i < word.length; i++) {
+    const ch = word[i];
+    if (doubleConsonants.includes(ch)) {
+      if ((i === 0 || word[i - 1] !== ch) && (i === word.length - 1 || word[i + 1] !== ch)) {
+        const doubled = word.slice(0, i) + ch + word.slice(i);
+        add(doubled);
+      }
+    }
+  }
+
+  // -ck <-> -k or -c (embarck -> embark, picnik -> picnic)
+  if (word.endsWith('ck')) {
+    add(word.slice(0, -2) + 'k');
+    add(word.slice(0, -2) + 'c');
+  }
+  if (word.endsWith('k') && !word.endsWith('ck')) {
+    add(word.slice(0, -1) + 'ck');
+  }
+
+  // -ie- <-> -ei- (e.g. receive, believe, weird, friend)
+  if (word.includes('ie')) add(word.replace(/ie/g, 'ei'));
+  if (word.includes('ei')) add(word.replace(/ei/g, 'ie'));
+
+  // -able <-> -ible, -ance <-> -ence, -ant <-> -ent
+  if (word.endsWith('able')) add(word.slice(0, -4) + 'ible');
+  if (word.endsWith('ible')) add(word.slice(0, -4) + 'able');
+  if (word.endsWith('ance')) add(word.slice(0, -4) + 'ence');
+  if (word.endsWith('ence')) add(word.slice(0, -4) + 'ance');
+  if (word.endsWith('ant')) add(word.slice(0, -3) + 'ent');
+  if (word.endsWith('ent')) add(word.slice(0, -3) + 'ant');
+
+  if (word.endsWith('ies') && word.length > 4) add(word.slice(0, -3) + 'y');
+  else if (word.endsWith('y') && word.length > 3 && !/[aeiou]y$/.test(word)) add(word.slice(0, -1) + 'ies');
+
+  if (word.endsWith('es') && word.length > 4) {
+    add(word.slice(0, -2));
+    add(word.slice(0, -1));
+  }
+  if (word.endsWith('s') && !word.endsWith('ss') && word.length > 3) {
+    add(word.slice(0, -1));
+  } else if (!word.endsWith('s') && word.length > 2) {
+    add(word + 's');
+    if (/[sh|ch|x|z|o]$/.test(word)) add(word + 'es');
+  }
+
+  if (word.endsWith('ied') && word.length > 4) add(word.slice(0, -3) + 'y');
+  if (word.endsWith('ed') && word.length > 4) {
+    add(word.slice(0, -2));
+    add(word.slice(0, -1));
+  } else if (!word.endsWith('ed') && word.length > 2) {
+    if (word.endsWith('e')) add(word + 'd');
+    else add(word + 'ed');
+  }
+
+  if (word.endsWith('ing') && word.length > 5) {
+    add(word.slice(0, -3));
+    add(word.slice(0, -3) + 'e');
+  } else if (!word.endsWith('ing') && word.length > 2) {
+    if (word.endsWith('e')) add(word.slice(0, -1) + 'ing');
+    else add(word + 'ing');
+  }
+
+  if (word.endsWith('e') && word.length > 3) add(word.slice(0, -1));
+  else if (!word.endsWith('e') && word.length > 2) add(word + 'e');
+
+  return variations;
+}
+
 const rootScope = (typeof globalThis !== 'undefined')
   ? globalThis
   : (typeof self !== 'undefined' ? self : (typeof window !== 'undefined' ? window : {}));
@@ -269,6 +405,7 @@ rootScope.cleanSingleWord = cleanSingleWord;
 rootScope.cleanTranslationAlternatives = cleanTranslationAlternatives;
 rootScope.cleanTranslation = cleanTranslation;
 rootScope.fetchOnlineTranslation = fetchOnlineTranslation;
+rootScope.generateSpellingVariations = generateSpellingVariations;
 
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
@@ -278,5 +415,6 @@ if (typeof module !== 'undefined' && module.exports) {
     cleanTranslationAlternatives,
     cleanTranslation,
     fetchOnlineTranslation,
+    generateSpellingVariations,
   };
 }
