@@ -18,6 +18,29 @@
   const attemptedSynonymsByPrompt = {};
   const attemptedTyposByPrompt = {};
 
+  function isVisible(el) {
+    if (!el) return false;
+    if (typeof document !== 'undefined' && document.contains && !document.contains(el)) return false;
+    try {
+      if (typeof window !== 'undefined' && window.getComputedStyle) {
+        const style = window.getComputedStyle(el);
+        if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') {
+          return false;
+        }
+        if (el.offsetParent === null && style.position !== 'fixed' && el.tagName !== 'BODY' && el.tagName !== 'HTML') {
+          return false;
+        }
+      } else if (el.style) {
+        if (el.style.display === 'none' || el.style.visibility === 'hidden' || el.style.opacity === '0') {
+          return false;
+        }
+      }
+      return true;
+    } catch (e) {
+      return true;
+    }
+  }
+
   function queryFirst(selectors) {
     if (!selectors) return null;
     if (typeof selectors === 'string') selectors = [selectors];
@@ -25,11 +48,8 @@
     for (const sel of selectors) {
       try {
         const el = document.querySelector(sel);
-        if (el) {
-          const style = window.getComputedStyle(el);
-          if (style.display !== 'none' && style.visibility !== 'hidden' && style.opacity !== '0') {
-            return el;
-          }
+        if (el && isVisible(el)) {
+          return el;
         }
       } catch (e) {
       }
@@ -75,17 +95,17 @@
 
   function detectSynonymState() {
     const synEl = queryFirst(config.SELECTORS.SYNONYM_INDICATOR);
-    if (synEl) return true;
+    if (synEl && isVisible(synEl)) return true;
 
     const canonicalWordEl = queryFirst(config.SELECTORS.CANONICAL_WORD);
-    if (canonicalWordEl) {
+    if (canonicalWordEl && isVisible(canonicalWordEl)) {
       const text = getCleanText(canonicalWordEl).trim().toLowerCase();
       if (text === 'synonim' || text === 'synonim!' || text === 'synonym' || text === 'synonym!') return true;
       if (/\bsynonim\b|\bsynonym\b/i.test(text)) return true;
     }
 
     const feedbackPageEl = queryFirst(config.SELECTORS.FEEDBACK_PAGE);
-    if (feedbackPageEl) {
+    if (feedbackPageEl && isVisible(feedbackPageEl)) {
       const text = (feedbackPageEl.textContent || feedbackPageEl.innerText || '').toLowerCase();
       if (/\bsynonim\b|\bsynonym\b/i.test(text)) return true;
     }
@@ -94,27 +114,11 @@
       '.alert, .message, .notification, .info, .feedback, #check_feedback, .answer_result, #answer_msg, .answer_message, [class*="synon"]'
     );
     for (const notice of notices) {
-      const txt = (notice.textContent || notice.innerText || '').toLowerCase();
-      if (/\bsynonim\b|\bsynonym\b/i.test(txt)) {
-        return true;
-      }
-    }
-
-    const textNodes = document.querySelectorAll('div, span, p, h1, h2, h3, h4, h5, h6, b, strong, em, button');
-    for (const el of textNodes) {
-      if (el.children.length <= 1) {
-        const txt = (el.innerText || el.textContent || '').trim().toLowerCase();
-        if (txt === 'synonim' || txt === 'synonim!' || txt === 'synonym' || txt === 'synonym!') {
+      if (isVisible(notice)) {
+        const txt = (notice.textContent || notice.innerText || '').toLowerCase();
+        if (/\bsynonim\b|\bsynonym\b/i.test(txt)) {
           return true;
         }
-      }
-    }
-
-    const bodyText = document.body ? (document.body.innerText || '') : '';
-    if (/\bSynonim\b/i.test(bodyText)) {
-      const lines = bodyText.split('\n').map(l => l.trim().toLowerCase());
-      if (lines.some(l => l === 'synonim' || l === 'synonim!' || l === 'synonym' || l === 'synonym!')) {
-        return true;
       }
     }
 
@@ -123,17 +127,17 @@
 
   function detectTypoState() {
     const typoEl = queryFirst(config.SELECTORS.TYPO_INDICATOR);
-    if (typoEl) return true;
+    if (typoEl && isVisible(typoEl)) return true;
 
     const canonicalWordEl = queryFirst(config.SELECTORS.CANONICAL_WORD);
-    if (canonicalWordEl) {
+    if (canonicalWordEl && isVisible(canonicalWordEl)) {
       const text = getCleanText(canonicalWordEl).trim().toLowerCase();
       if (text === 'literówka' || text === 'literowka' || text === 'literówka!' || text === 'literowka!') return true;
       if (/\bliter[oó]wka\b/i.test(text)) return true;
     }
 
     const feedbackPageEl = queryFirst(config.SELECTORS.FEEDBACK_PAGE);
-    if (feedbackPageEl) {
+    if (feedbackPageEl && isVisible(feedbackPageEl)) {
       const text = (feedbackPageEl.textContent || feedbackPageEl.innerText || '').toLowerCase();
       if (/\bliter[oó]wka\b/i.test(text)) return true;
     }
@@ -142,27 +146,11 @@
       '.alert, .message, .notification, .info, .feedback, #check_feedback, .answer_result, #answer_msg, .answer_message, [class*="literowka"], [class*="typo"]'
     );
     for (const notice of notices) {
-      const txt = (notice.textContent || notice.innerText || '').toLowerCase();
-      if (/\bliter[oó]wka\b/i.test(txt)) {
-        return true;
-      }
-    }
-
-    const textNodes = document.querySelectorAll('div, span, p, h1, h2, h3, h4, h5, h6, b, strong, em, button');
-    for (const el of textNodes) {
-      if (el.children.length <= 1) {
-        const txt = (el.innerText || el.textContent || '').trim().toLowerCase();
-        if (txt === 'literówka' || txt === 'literowka' || txt === 'literówka!' || txt === 'literowka!') {
+      if (isVisible(notice)) {
+        const txt = (notice.textContent || notice.innerText || '').toLowerCase();
+        if (/\bliter[oó]wka\b/i.test(txt)) {
           return true;
         }
-      }
-    }
-
-    const bodyText = document.body ? (document.body.innerText || '') : '';
-    if (/\bliter[oó]wka\b/i.test(bodyText)) {
-      const lines = bodyText.split('\n').map(l => l.trim().toLowerCase());
-      if (lines.some(l => l === 'literówka' || l === 'literowka' || l === 'literówka!' || l === 'literowka!')) {
-        return true;
       }
     }
 
@@ -170,91 +158,82 @@
   }
 
   function detectFeedbackState() {
-    const canonicalWordEl = queryFirst(config.SELECTORS.CANONICAL_WORD);
-    const feedbackPageEl = queryFirst(config.SELECTORS.FEEDBACK_PAGE);
-    const nextBtn = queryFirst(config.SELECTORS.NEXT_BUTTON);
-    const checkBtn = queryFirst(config.SELECTORS.CHECK_BUTTON);
     const inputEl = queryFirst(config.SELECTORS.INPUT_FIELD);
+    const checkBtn = queryFirst(config.SELECTORS.CHECK_BUTTON);
+    const nextBtn = queryFirst(config.SELECTORS.NEXT_BUTTON);
+    const feedbackPageEl = queryFirst(config.SELECTORS.FEEDBACK_PAGE);
+    const canonicalWordEl = queryFirst(config.SELECTORS.CANONICAL_WORD);
 
-    const isInputActive = Boolean(inputEl && document.contains(inputEl) &&
-      window.getComputedStyle(inputEl).display !== 'none' &&
-      window.getComputedStyle(inputEl).visibility !== 'hidden' &&
-      inputEl.offsetParent !== null &&
+    const isInputActive = Boolean(inputEl && isVisible(inputEl) &&
       !inputEl.disabled && !inputEl.readOnly);
+    const isCheckBtnVisible = Boolean(checkBtn && isVisible(checkBtn));
+    const isNextBtnVisible = Boolean(nextBtn && isVisible(nextBtn));
 
-    const isTypoActive = detectTypoState();
-    const isSynonymActive = detectSynonymState();
-
-    if (checkBtn && isInputActive && !isTypoActive && !isSynonymActive) {
+    if (isCheckBtnVisible && isInputActive) {
       return null;
     }
 
-    const isNextBtnVisible = Boolean(nextBtn);
-    const isInputInactive = !inputEl || !document.contains(inputEl) ||
-      window.getComputedStyle(inputEl).display === 'none' ||
-      window.getComputedStyle(inputEl).visibility === 'hidden' ||
-      inputEl.disabled || inputEl.readOnly || inputEl.offsetParent === null;
+    const isFeedbackActive = isNextBtnVisible || (Boolean(feedbackPageEl && isVisible(feedbackPageEl)) && !isInputActive);
+    if (!isFeedbackActive) {
+      return null;
+    }
 
-    const isFeedbackActive = (isNextBtnVisible && (!checkBtn || isInputInactive)) ||
-      (feedbackPageEl && isInputInactive);
+    if (detectTypoState()) {
+      return {
+        canonicalWord: 'Literówka',
+        isTypo: true,
+        isSynonym: false,
+        feedbackEl: feedbackPageEl,
+      };
+    }
 
-    if (isFeedbackActive || isTypoActive || isSynonymActive) {
-      if (isTypoActive) {
-        return {
-          canonicalWord: 'Literówka',
-          isTypo: true,
-          isSynonym: false,
-          feedbackEl: feedbackPageEl,
-        };
-      }
+    if (detectSynonymState()) {
+      return {
+        canonicalWord: 'Synonim',
+        isSynonym: true,
+        isTypo: false,
+        feedbackEl: feedbackPageEl,
+      };
+    }
 
-      if (isSynonymActive) {
-        return {
-          canonicalWord: 'Synonim',
-          isSynonym: true,
-          isTypo: false,
-          feedbackEl: feedbackPageEl,
-        };
-      }
+    let canonicalWord = canonicalWordEl ? getCleanText(canonicalWordEl) : '';
+    if (canonicalWord && /\bliter[oó]wka\b/i.test(canonicalWord)) {
+      return {
+        canonicalWord: 'Literówka',
+        isTypo: true,
+        isSynonym: false,
+        feedbackEl: feedbackPageEl,
+      };
+    }
+    if (canonicalWord && /\bsynonim\b|\bsynonym\b/i.test(canonicalWord)) {
+      return {
+        canonicalWord: 'Synonim',
+        isSynonym: true,
+        isTypo: false,
+        feedbackEl: feedbackPageEl,
+      };
+    }
 
-      let canonicalWord = getCleanText(canonicalWordEl);
-      if (canonicalWord && /\bliter[oó]wka\b/i.test(canonicalWord)) {
-        return {
-          canonicalWord: 'Literówka',
-          isTypo: true,
-          isSynonym: false,
-          feedbackEl: feedbackPageEl,
-        };
-      }
-      if (canonicalWord && /\bsynonim\b|\bsynonym\b/i.test(canonicalWord)) {
-        return {
-          canonicalWord: 'Synonim',
-          isSynonym: true,
-          isTypo: false,
-          feedbackEl: feedbackPageEl,
-        };
-      }
+    if (!canonicalWord && lastTypedAnswer) {
+      const correctEl = queryFirst(config.SELECTORS.CORRECT_INDICATOR);
+      const bodyText = document.body ? document.body.innerText : '';
+      const isExplicitlyCorrect = Boolean(correctEl && isVisible(correctEl)) ||
+        /\b(dobrze|brawo|świetnie|poprawnie|poprawna|doskonale|znakomicie|super)\b/i.test(bodyText);
 
-      if (!canonicalWord && lastTypedAnswer) {
-        const correctEl = queryFirst(config.SELECTORS.CORRECT_INDICATOR);
-        const bodyText = document.body ? document.body.innerText : '';
-        const isExplicitlyCorrect = Boolean(correctEl) ||
-          /\b(dobrze|brawo|świetnie|poprawnie|poprawna|doskonale|znakomicie|super)\b/i.test(bodyText);
-
-        if (isExplicitlyCorrect && !isTypoActive && !isSynonymActive) {
-          canonicalWord = lastTypedAnswer;
-        }
-      }
-
-      if (canonicalWord) {
-        return {
-          canonicalWord,
-          isSynonym: false,
-          isTypo: false,
-          feedbackEl: feedbackPageEl,
-        };
+      if (isExplicitlyCorrect) {
+        canonicalWord = lastTypedAnswer;
       }
     }
+
+    if (canonicalWord) {
+      return {
+        canonicalWord,
+        isSynonym: false,
+        isTypo: false,
+        feedbackEl: feedbackPageEl,
+      };
+    }
+
     return null;
   }
 
@@ -480,8 +459,6 @@
 
     isScanning = true;
     try {
-      const isSynonymActive = detectSynonymState();
-
       const feedback = detectFeedbackState();
       if (feedback) {
         const exercisePrompt = (currentExercise && currentExercise.prompt) || getCleanText(queryFirst(config.SELECTORS.PROMPT_WORD));
@@ -497,16 +474,20 @@
               if (!attemptedTyposByPrompt[normPrompt]) attemptedTyposByPrompt[normPrompt] = new Set();
               attemptedTyposByPrompt[normPrompt].add(db.normalizeAnswer(lastTypedAnswer));
               await db.removeRejectedSynonym(exercisePrompt, lastTypedAnswer);
+              updateBadge(`Literówka: "${lastTypedAnswer}" - Not saved. Will retry with variation.`, 'warning');
+            } else {
+              updateBadge('Literówka detected - will retry with variation.', 'warning');
             }
-            updateBadge(`Literówka: "${lastTypedAnswer}" - Not saved. Will retry with variation.`, 'warning');
             lastProcessedKey = null;
           } else if (outcome === 'SYNONYM') {
             if (lastTypedAnswer) {
               if (!attemptedSynonymsByPrompt[normPrompt]) attemptedSynonymsByPrompt[normPrompt] = new Set();
               attemptedSynonymsByPrompt[normPrompt].add(db.normalizeAnswer(lastTypedAnswer));
               await db.removeRejectedSynonym(exercisePrompt, lastTypedAnswer);
+              updateBadge(`Synonym: "${lastTypedAnswer}" - Not saved. Will retry with alternative.`, 'warning');
+            } else {
+              updateBadge('Synonym detected - will retry with alternative.', 'warning');
             }
-            updateBadge(`Synonym: "${lastTypedAnswer}" - Not saved. Will retry with alternative.`, 'warning');
             lastProcessedKey = null;
           } else if (outcome === 'CORRECT') {
             await db.recordCorrect(exercisePrompt, feedback.canonicalWord);
@@ -536,7 +517,6 @@
         return;
       }
 
-      const isTypoActive = detectTypoState();
       const normPrompt = db.normalizePrompt(exercise.prompt);
       if (!attemptedSynonymsByPrompt[normPrompt]) {
         attemptedSynonymsByPrompt[normPrompt] = new Set();
@@ -545,25 +525,17 @@
         attemptedTyposByPrompt[normPrompt] = new Set();
       }
 
-      if (isSynonymActive && lastTypedAnswer) {
-        attemptedSynonymsByPrompt[normPrompt].add(db.normalizeAnswer(lastTypedAnswer));
-      }
-      if (isTypoActive && lastTypedAnswer) {
-        attemptedSynonymsByPrompt[normPrompt].add(db.normalizeAnswer(lastTypedAnswer));
-        attemptedTyposByPrompt[normPrompt].add(db.normalizeAnswer(lastTypedAnswer));
-      }
-
       const excludedList = Array.from(attemptedSynonymsByPrompt[normPrompt]);
       const typoList = Array.from(attemptedTyposByPrompt[normPrompt]);
       const exerciseKey = `${exercise.prompt}::${exercise.sentence}::${excludedList.sort().join(',')}`;
 
-      if (exerciseKey === lastProcessedKey && !isSynonymActive && !isTypoActive) {
+      if (exerciseKey === lastProcessedKey) {
         return;
       }
 
       if (exercise.inputEl.value && exercise.inputEl.value.trim().length > 0) {
         const normInput = db.normalizeAnswer(exercise.inputEl.value);
-        const isKnownExcluded = isSynonymActive || isTypoActive || (normInput && excludedList.includes(normInput));
+        const isKnownExcluded = normInput && excludedList.includes(normInput);
         if (!isKnownExcluded) {
           updateBadge('Manual typing active', 'info');
           return;
@@ -577,7 +549,7 @@
       let sourceLabel = null;
       let badgeType = 'dict';
 
-      const hasExclusions = excludedList.length > 0 || isSynonymActive || isTypoActive || typoList.length > 0;
+      const hasExclusions = excludedList.length > 0 || typoList.length > 0;
       if (hasExclusions) {
         const isTypoRetry = typoList.length > 0;
         updateBadge(isTypoRetry

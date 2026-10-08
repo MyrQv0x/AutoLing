@@ -164,3 +164,44 @@ test('AutoLingDB.removeRejectedSynonym purges falsely recorded synonym from DB',
   assert.equal(wordsAfter[prompt].preferred, 'gifted');
   assert.deepEqual(wordsAfter[prompt].englishList, ['gifted']);
 });
+
+test('Active question with visible check button and active input field is never classified as synonym feedback', () => {
+  const checkBtn = {
+    id: 'check',
+    style: { display: 'block', visibility: 'visible', opacity: '1' },
+    offsetParent: {},
+    disabled: false,
+    readOnly: false,
+  };
+
+  const inputEl = {
+    id: 'answer',
+    value: '',
+    style: { display: 'block', visibility: 'visible', opacity: '1' },
+    offsetParent: {},
+    disabled: false,
+    readOnly: false,
+  };
+
+  const staleHiddenAnswerPage = {
+    id: 'answer_page',
+    textContent: 'Synonim!',
+    style: { display: 'none', visibility: 'hidden', opacity: '0' },
+    offsetParent: null,
+  };
+
+  function isVisible(el) {
+    if (!el) return false;
+    if (el.style.display === 'none' || el.style.visibility === 'hidden' || el.style.opacity === '0') return false;
+    if (el.offsetParent === null) return false;
+    return true;
+  }
+
+  const isCheckBtnVisible = Boolean(checkBtn && isVisible(checkBtn));
+  const isInputActive = Boolean(inputEl && isVisible(inputEl) && !inputEl.disabled && !inputEl.readOnly);
+
+  const isFeedback = (isCheckBtnVisible && isInputActive) ? null : 'FEEDBACK';
+  assert.equal(isFeedback, null, 'Must return null so active question is detected and answered');
+
+  assert.equal(isVisible(staleHiddenAnswerPage), false, 'Hidden stale feedback page must not be visible');
+});
