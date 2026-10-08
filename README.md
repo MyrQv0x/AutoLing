@@ -1,0 +1,57 @@
+# AutoLing
+
+A Chrome extension (Manifest V3) that answers vocabulary exercises on [instaling.pl](https://instaling.pl/). It reads the Polish prompt, finds the English word and types it into the answer field.
+
+The site may not allow automated answers. Use it at your own risk.
+
+## Features
+
+- Offline Polish-English dictionary with a small Polish stemmer for inflected forms.
+- Online translation fallback for words that are not found locally.
+- Learns the correct answer from the site's feedback and stores it in `chrome.storage.local`.
+- Retries after synonym, typo and letter case feedback.
+- Types key by key with a random delay.
+
+The online fallback sends the unknown Polish word to Google Translate and MyMemory.
+
+## Install
+
+1. Clone or download this repository.
+2. Open `chrome://extensions` (or `edge://extensions`, `brave://extensions`).
+3. Turn on **Developer mode**.
+4. Click **Load unpacked** and select the repository folder.
+
+## Popup
+
+| Control | What it does |
+|---|---|
+| Answer automatically | Finds the question and types the answer |
+| Dry run | Finds the answer and logs it, but does not type it |
+| Translate new words online | Uses online translation for words not found locally |
+| Answer this word | Answers the current question once |
+| Export | Downloads the learned words as a JSON file |
+| Delete | Deletes the learned words |
+
+## Configuration
+
+Page selectors and typing delays are in `src/config.js`. If instaling.pl changes its layout, update `SELECTORS` there.
+
+## Development
+
+There are no dependencies. You need Node.js to run the tests and Python 3 to build the zip.
+
+```bash
+npm test
+npm run export:zip
+```
+
+```text
+src/config.js       selectors, delays, storage keys
+src/db.js           learned words and dictionary lookup
+src/translator.js   stemmer, translation, spelling variants
+src/typer.js        keystroke simulation
+src/content.js      question detection and feedback handling
+src/background.js   service worker
+src/popup.*         popup interface
+data/pl_en.json     offline dictionary
+```
