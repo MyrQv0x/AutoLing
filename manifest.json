@@ -1,5 +1,6 @@
 {
   "manifest_version": 3,
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA3XjazOI+bR9uVc3s3OrveiI0JAo/Lvh1u121qiwVJS5fHvFyOeQmf+k3YwNpd3NUzxlGQQmCYK5unWlQjJJpoEh+RuHHWIwv3IGO1yu+z+GTlEKnfP8fWQ6I1JvX3yvpfc3hxkuCTzdAAJLB6iwyerKDfOjGJUYlY4/hBh7ksmZw2b5oHtmXt7nhsY6RzVb59HcpDNKnYqV7aotqTxFpfUPue79bA4CqYT97D/VWpQyGd2VdqC2J1kvDjNyfUt52OZvct4klfK1UYkgiMc6Alk7VuSYbOw53nAEHNgZS8W8IxsWxJrI8sc76X0lj6n+1+pT6AWPeS35B4VPU9uSH/wIDAQAB",
   "name": "AutoLing",
   "version": "1.0.0",
   "description": "AutoLing - Vocabulary practice assistant for instaling.pl with local learning storage and typing simulation.",

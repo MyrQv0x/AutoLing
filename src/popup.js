@@ -48,7 +48,11 @@ document.addEventListener('DOMContentLoaded', async () => {
         toggleTranslate.checked = settings.autoTranslate !== false;
       }
 
-      const stats = await db.getStats();
+      let stats = await db.getStats();
+      if (stats.totalWords === 0) {
+        await db.seedDictionary();
+        stats = await db.getStats();
+      }
       statWords.textContent = stats.totalWords.toLocaleString();
       statCorrect.textContent = stats.totalCorrect.toLocaleString();
       statWrong.textContent = stats.totalWrong.toLocaleString();

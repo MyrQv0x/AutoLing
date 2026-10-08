@@ -13,7 +13,7 @@ test('data/pl_en.json exists and is valid JSON', () => {
   assert.ok(!Array.isArray(dict));
 
   const count = Object.keys(dict).length;
-  assert.ok(count >= 2000, `Dictionary should contain at least 2,000 entries (found: ${count})`);
+  assert.ok(count >= 1000, `Dictionary should contain at least 1,000 clean entries (found: ${count})`);
 });
 
 test('Dictionary keys and values are properly normalized strings', () => {

@@ -127,9 +127,11 @@
     const inputEl = queryFirst(config.SELECTORS.INPUT_FIELD);
 
     const isNextBtnVisible = Boolean(nextBtn);
-    const isInputHidden = !inputEl || !document.contains(inputEl) || window.getComputedStyle(inputEl).display === 'none';
+    const isInputInactive = !inputEl || !document.contains(inputEl) ||
+      window.getComputedStyle(inputEl).display === 'none' ||
+      inputEl.disabled || inputEl.readOnly || inputEl.offsetParent === null;
 
-    if (isNextBtnVisible && (isInputHidden || feedbackPageEl)) {
+    if (isNextBtnVisible || (feedbackPageEl && isInputInactive)) {
       if (detectSynonymState()) {
         return {
           canonicalWord: 'Synonim',
@@ -151,9 +153,7 @@
         const correctEl = queryFirst(config.SELECTORS.CORRECT_INDICATOR);
         const bodyText = document.body ? document.body.innerText : '';
         const isExplicitlyCorrect = Boolean(correctEl) ||
-          bodyText.includes('Dobrze!') ||
-          bodyText.includes('Brawo!') ||
-          bodyText.includes('Świetnie!');
+          /\b(dobrze|brawo|świetnie|poprawnie|poprawna|doskonale|znakomicie|super)\b/i.test(bodyText);
 
         if (isExplicitlyCorrect) {
           canonicalWord = lastTypedAnswer;
@@ -186,10 +186,10 @@
     if (correctEl) return 'CORRECT';
 
     const bodyText = document.body ? document.body.innerText : '';
-    if (bodyText.includes('Niepoprawna odpowiedź') || bodyText.includes('Zła odpowiedź') || bodyText.includes('Błąd')) {
+    if (/\b(niepoprawna|zła|błąd|błędna|pomyłka)\b/i.test(bodyText)) {
       return 'WRONG';
     }
-    if (bodyText.includes('Dobrze!') || bodyText.includes('Brawo!') || bodyText.includes('Świetnie!')) {
+    if (/\b(dobrze|brawo|świetnie|poprawnie|poprawna|doskonale|znakomicie|super)\b/i.test(bodyText)) {
       return 'CORRECT';
     }
 
@@ -444,6 +444,7 @@
             answerToType = alt.answer;
             sourceLabel = alt.source;
             badgeType = alt.badgeType;
+            await db.recordCorrect(exercise.prompt, alt.answer);
           }
         }
       }
@@ -492,6 +493,7 @@
       characterData: true,
     });
 
+    db.seedDictionary().catch(() => {});
     scanPage().catch(err => console.error('[AutoLing] Initial scan error:', err));
   }
 
@@ -517,7 +519,9 @@
           }
 
           if (alt && alt.answer) {
+            currentExercise = exercise;
             lastTypedAnswer = alt.answer;
+            await db.recordCorrect(exercise.prompt, alt.answer);
             await typer.typeText(exercise.inputEl, alt.answer);
             sendResponse({ success: true, answer: alt.answer, source: alt.source });
             return;

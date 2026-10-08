@@ -86,6 +86,43 @@ class AutoLingDB {
     await this.storage.set({ [key]: words });
   }
 
+  async seedDictionary(dictData = null, force = false) {
+    const existing = await this.getAllWords();
+    const hasExisting = existing && Object.keys(existing).length > 0;
+    if (hasExisting && !force) {
+      return Object.keys(existing).length;
+    }
+    const dict = dictData || await this.loadFallbackDictionary();
+    if (!dict || typeof dict !== 'object') return 0;
+
+    let seededCount = 0;
+    for (const [rawPl, rawEn] of Object.entries(dict)) {
+      const pl = this.normalizePrompt(rawPl);
+      if (!pl) continue;
+      let en = '';
+      if (typeof rawEn === 'string') en = this.normalizeAnswer(rawEn);
+      else if (rawEn && typeof rawEn === 'object') en = this.normalizeAnswer(rawEn.preferred || rawEn.english || '');
+      if (!en) continue;
+
+      if (!existing[pl] || force) {
+        existing[pl] = {
+          english: en,
+          englishList: [en],
+          preferred: en,
+          correctCount: (existing[pl] && existing[pl].correctCount) || 0,
+          wrongCount: (existing[pl] && existing[pl].wrongCount) || 0,
+          lastSeen: (existing[pl] && existing[pl].lastSeen) || 0,
+        };
+        seededCount++;
+      }
+    }
+
+    if (seededCount > 0 || force) {
+      await this._saveAllWords(existing);
+    }
+    return Object.keys(existing).length;
+  }
+
   getCandidates(rawPrompt) {
     if (typeof extractCandidates === 'function') {
       return extractCandidates(rawPrompt);

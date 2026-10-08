@@ -13,10 +13,31 @@ chrome.runtime.onInstalled.addListener(async (details) => {
     });
   }
 
-  if (!data[WORDS_KEY]) {
-    await chrome.storage.local.set({
-      [WORDS_KEY]: {},
-    });
+  let words = data[WORDS_KEY];
+  if (!words || Object.keys(words).length === 0) {
+    try {
+      const url = chrome.runtime.getURL('data/pl_en.json');
+      const response = await fetch(url);
+      const dict = await response.json();
+      words = {};
+      for (const [pl, en] of Object.entries(dict)) {
+        if (typeof en === 'string' && en.trim()) {
+          const normPl = pl.trim().toLowerCase();
+          const normEn = en.trim().toLowerCase();
+          words[normPl] = {
+            english: normEn,
+            englishList: [normEn],
+            preferred: normEn,
+            correctCount: 0,
+            wrongCount: 0,
+            lastSeen: 0,
+          };
+        }
+      }
+    } catch (e) {
+      words = {};
+    }
+    await chrome.storage.local.set({ [WORDS_KEY]: words });
   }
 });
 
