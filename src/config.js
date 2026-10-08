@@ -46,7 +46,6 @@ const Config = {
     NEXT_BUTTON: [
       '#nextword',
       '#next_word',
-      '#skip > #next_word',
       '#next_word_button',
       'button#nextword'
     ],

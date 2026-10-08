@@ -124,14 +124,29 @@
     const canonicalWordEl = queryFirst(config.SELECTORS.CANONICAL_WORD);
     const feedbackPageEl = queryFirst(config.SELECTORS.FEEDBACK_PAGE);
     const nextBtn = queryFirst(config.SELECTORS.NEXT_BUTTON);
+    const checkBtn = queryFirst(config.SELECTORS.CHECK_BUTTON);
     const inputEl = queryFirst(config.SELECTORS.INPUT_FIELD);
+
+    const isInputActive = Boolean(inputEl && document.contains(inputEl) &&
+      window.getComputedStyle(inputEl).display !== 'none' &&
+      window.getComputedStyle(inputEl).visibility !== 'hidden' &&
+      inputEl.offsetParent !== null &&
+      !inputEl.disabled && !inputEl.readOnly);
+
+    if (checkBtn && isInputActive) {
+      return null;
+    }
 
     const isNextBtnVisible = Boolean(nextBtn);
     const isInputInactive = !inputEl || !document.contains(inputEl) ||
       window.getComputedStyle(inputEl).display === 'none' ||
+      window.getComputedStyle(inputEl).visibility === 'hidden' ||
       inputEl.disabled || inputEl.readOnly || inputEl.offsetParent === null;
 
-    if (isNextBtnVisible || (feedbackPageEl && isInputInactive)) {
+    const isFeedbackActive = (isNextBtnVisible && (!checkBtn || isInputInactive)) ||
+      (feedbackPageEl && isInputInactive);
+
+    if (isFeedbackActive) {
       if (detectSynonymState()) {
         return {
           canonicalWord: 'Synonim',
@@ -382,6 +397,7 @@
       if (isFeedbackHandled) {
         isFeedbackHandled = false;
         currentExercise = null;
+        lastTypedAnswer = null;
       }
 
       const exercise = detectExercise();
@@ -405,9 +421,6 @@
         return;
       }
 
-      lastProcessedKey = exerciseKey;
-      currentExercise = exercise;
-
       if (exercise.inputEl.value && exercise.inputEl.value.trim().length > 0) {
         const normInput = db.normalizeAnswer(exercise.inputEl.value);
         const isKnownSynonym = isSynonymActive || (normInput && excludedList.includes(normInput));
@@ -416,6 +429,9 @@
           return;
         }
       }
+
+      lastProcessedKey = exerciseKey;
+      currentExercise = exercise;
 
       let answerToType = null;
       let sourceLabel = null;
@@ -543,6 +559,24 @@
     })();
     return true;
   });
+
+  document.addEventListener('click', (e) => {
+    const target = e.target;
+    if (!target) return;
+    const isNext = target.closest && target.closest(
+      '#nextword, #next_word, #next_word_button, button#nextword, .next_word'
+    );
+    if (isNext) {
+      isFeedbackHandled = false;
+      lastProcessedKey = null;
+      currentExercise = null;
+      lastTypedAnswer = null;
+      if (debounceTimer) clearTimeout(debounceTimer);
+      setTimeout(() => {
+        scanPage().catch(err => console.error('[AutoLing] Scan error after next:', err));
+      }, 60);
+    }
+  }, true);
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', initObserver);
