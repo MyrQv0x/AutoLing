@@ -8,7 +8,7 @@ The site may not allow automated answers. Use it at your own risk.
 
 - Offline Polish-English dictionary with a small Polish stemmer for inflected forms.
 - Online translation fallback for words that are not found locally.
-- Learns the correct answer from the site's feedback and stores it in `chrome.storage.local`.
+- Learns the correct answer from the site's feedback, per word and example sentence, and stores it in `chrome.storage.local`.
 - Retries after synonym, typo and letter case feedback.
 - Types key by key with a random delay.
 

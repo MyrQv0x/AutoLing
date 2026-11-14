@@ -349,7 +349,7 @@
       }
     }
 
-    const dbResult = await db.lookup(prompt, null, normExcluded);
+    const dbResult = await db.lookup(prompt, null, normExcluded, sentence);
     if (dbResult && dbResult.answer) {
       const normAns = db.normalizeAnswer(dbResult.answer);
       if (normAns && !normExcluded.includes(normAns) && (!caseFixWords.length || !caseFixWords.includes(dbResult.answer))) {
@@ -568,12 +568,13 @@
           isFeedbackHandled = true;
           const outcome = evaluateFeedbackOutcome(feedback.canonicalWord);
           const normPrompt = db.normalizePrompt(exercisePrompt);
+          const sentence = currentExercise ? currentExercise.sentence : '';
 
           if (outcome === 'WRONG_CASE') {
             if (lastTypedAnswer) {
               if (!attemptedCaseFixesByPrompt[normPrompt]) attemptedCaseFixesByPrompt[normPrompt] = new Set();
               attemptedCaseFixesByPrompt[normPrompt].add(lastTypedAnswer);
-              await db.removeRejectedSynonym(exercisePrompt, lastTypedAnswer);
+              await db.removeRejectedSynonym(exercisePrompt, lastTypedAnswer, sentence);
               updateBadge(`Zła wielkość liter: "${lastTypedAnswer}" - Not saved. Retrying with adjusted case.`, 'warning');
             } else {
               updateBadge('Zła wielkość liter detected - retrying with adjusted case.', 'warning');
@@ -585,7 +586,7 @@
               attemptedSynonymsByPrompt[normPrompt].add(db.normalizeAnswer(lastTypedAnswer));
               if (!attemptedTyposByPrompt[normPrompt]) attemptedTyposByPrompt[normPrompt] = new Set();
               attemptedTyposByPrompt[normPrompt].add(db.normalizeAnswer(lastTypedAnswer));
-              await db.removeRejectedSynonym(exercisePrompt, lastTypedAnswer);
+              await db.removeRejectedSynonym(exercisePrompt, lastTypedAnswer, sentence);
               updateBadge(`Literówka: "${lastTypedAnswer}" - Not saved. Will retry with variation.`, 'warning');
             } else {
               updateBadge('Literówka detected - will retry with variation.', 'warning');
@@ -595,21 +596,21 @@
             if (lastTypedAnswer) {
               if (!attemptedSynonymsByPrompt[normPrompt]) attemptedSynonymsByPrompt[normPrompt] = new Set();
               attemptedSynonymsByPrompt[normPrompt].add(db.normalizeAnswer(lastTypedAnswer));
-              await db.removeRejectedSynonym(exercisePrompt, lastTypedAnswer);
+              await db.removeRejectedSynonym(exercisePrompt, lastTypedAnswer, sentence);
               updateBadge(`Synonym: "${lastTypedAnswer}" - Not saved. Will retry with alternative.`, 'warning');
             } else {
               updateBadge('Synonym detected - will retry with alternative.', 'warning');
             }
             lastProcessedKey = null;
           } else if (outcome === 'CORRECT') {
-            await db.recordCorrect(exercisePrompt, feedback.canonicalWord);
+            await db.recordCorrect(exercisePrompt, feedback.canonicalWord, sentence);
             if (attemptedSynonymsByPrompt[normPrompt]) delete attemptedSynonymsByPrompt[normPrompt];
             if (attemptedTyposByPrompt[normPrompt]) delete attemptedTyposByPrompt[normPrompt];
             if (attemptedCaseFixesByPrompt[normPrompt]) delete attemptedCaseFixesByPrompt[normPrompt];
             updateBadge(`Correct: ${feedback.canonicalWord}`, 'success');
             lastProcessedKey = null;
           } else {
-            await db.recordWrong(exercisePrompt, feedback.canonicalWord, lastTypedAnswer);
+            await db.recordWrong(exercisePrompt, feedback.canonicalWord, lastTypedAnswer, sentence);
             if (attemptedSynonymsByPrompt[normPrompt]) delete attemptedSynonymsByPrompt[normPrompt];
             if (attemptedTyposByPrompt[normPrompt]) delete attemptedTyposByPrompt[normPrompt];
             if (attemptedCaseFixesByPrompt[normPrompt]) delete attemptedCaseFixesByPrompt[normPrompt];
@@ -684,7 +685,7 @@
           badgeType = alt.badgeType;
         }
       } else {
-        let lookupResult = await db.lookup(exercise.prompt);
+        let lookupResult = await db.lookup(exercise.prompt, null, [], exercise.sentence);
         if (lookupResult && lookupResult.answer) {
           answerToType = lookupResult.answer;
           sourceLabel = lookupResult.source === 'db' ? 'DB' : 'Dict';
@@ -778,7 +779,7 @@
 
           let alt = await getAlternativeAnswer(exercise.prompt, exercise.sentence, excludedList, typoList, caseFixList);
           if (!alt && excludedList.length === 0) {
-            const lookup = await db.lookup(exercise.prompt);
+            const lookup = await db.lookup(exercise.prompt, null, [], exercise.sentence);
             if (lookup && lookup.answer) {
               alt = { answer: lookup.answer, source: lookup.source };
             }

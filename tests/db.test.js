@@ -161,3 +161,32 @@ test('AutoLingDB seedDictionary populates empty database from dictionary object'
   const afterCheck = await db.getAllWords();
   assert.equal(afterCheck['kot'].correctCount, 10);
 });
+
+test('Remembers a separate answer for each sentence of the same word', async () => {
+  const db = new AutoLingDB(Config);
+  const king = 'The king lives in a ______.';
+  const sand = 'She built a ______ of sand.';
+  const answer = async (sentence, exclude = [], source = db) =>
+    (await source.lookup('budowla', {}, exclude, sentence)).answer;
+
+  await db.recordWrong('budowla', 'Palace', 'castle', king);
+  await db.recordCorrect('budowla', 'castle', sand);
+
+  assert.equal(await answer(king), 'Palace');
+  assert.equal(await answer('the king  lives in a ___.'), 'Palace');
+  assert.equal(await answer(sand), 'castle');
+  assert.equal(await answer('Another ______.'), 'castle');
+  assert.equal(await answer(''), 'castle');
+  assert.equal(await answer(king, ['palace']), 'castle');
+
+  const copy = new AutoLingDB(Config);
+  await copy.importJson(await db.exportJson());
+  assert.equal(await answer(king, [], copy), 'Palace');
+
+  await db.removeRejectedSynonym('budowla', 'castle', sand);
+  assert.equal(await answer(sand), 'palace');
+  assert.equal(await answer(king), 'Palace');
+
+  await db.recordCorrect('okno', 'window', '');
+  assert.equal((await db.getAllWords()).okno.contexts, undefined);
+});

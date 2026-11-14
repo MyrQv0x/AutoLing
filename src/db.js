@@ -55,6 +55,19 @@ class AutoLingDB {
       .replace(/\s+/g, ' ');
   }
 
+  sentenceKey(sentence) {
+    return String(sentence || '')
+      .toLowerCase()
+      .replace(/[a-z0-9_]*luka\b|_+|\.{2,}|…/g, '_')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  _remember(entry, sentence, answer) {
+    const key = this.sentenceKey(sentence);
+    if (key) entry.contexts = { ...entry.contexts, [key]: answer.trim() };
+  }
+
   async loadFallbackDictionary(dictData = null) {
     if (dictData) {
       this.cachedDictionary = dictData;
@@ -148,7 +161,7 @@ class AutoLingDB {
     return Array.from(set);
   }
 
-  async lookup(rawPrompt, explicitDictionary = null, excludeAnswers = []) {
+  async lookup(rawPrompt, explicitDictionary = null, excludeAnswers = [], sentence = '') {
     const polish = this.normalizePrompt(rawPrompt);
     if (!polish) return null;
 
@@ -165,6 +178,8 @@ class AutoLingDB {
       if (words[cand]) {
         const entry = words[cand];
         const options = [];
+        const remembered = entry.contexts?.[this.sentenceKey(sentence)];
+        if (remembered) options.push(remembered);
         if (entry.preferred) options.push(entry.preferred);
         if (entry.english && !options.includes(entry.english)) options.push(entry.english);
         if (Array.isArray(entry.englishList)) {
@@ -233,7 +248,7 @@ class AutoLingDB {
     return null;
   }
 
-  async recordCorrect(rawPrompt, typedAnswer) {
+  async recordCorrect(rawPrompt, typedAnswer, sentence = '') {
     const polish = this.normalizePrompt(rawPrompt);
     const english = this.normalizeAnswer(typedAnswer);
     if (!polish || !english) return;
@@ -255,6 +270,7 @@ class AutoLingDB {
       existing.lastSeen = Date.now();
       existing.preferred = english;
       existing.english = english;
+      this._remember(existing, sentence, typedAnswer);
 
       if (!existing.englishList) existing.englishList = [];
       if (!existing.englishList.includes(english)) {
@@ -267,7 +283,7 @@ class AutoLingDB {
     await this._saveAllWords(words);
   }
 
-  async recordWrong(rawPrompt, canonicalAnswer, typedAnswer = null) {
+  async recordWrong(rawPrompt, canonicalAnswer, typedAnswer = null, sentence = '') {
     const polish = this.normalizePrompt(rawPrompt);
     const canonical = this.normalizeAnswer(canonicalAnswer);
     if (!polish || !canonical) return;
@@ -289,6 +305,7 @@ class AutoLingDB {
       existing.lastSeen = Date.now();
       existing.english = canonical;
       existing.preferred = canonical;
+      this._remember(existing, sentence, canonicalAnswer);
 
       if (!existing.englishList) existing.englishList = [];
       if (!existing.englishList.includes(canonical)) {
@@ -302,7 +319,7 @@ class AutoLingDB {
     return words[polish] || words[candidates[0]];
   }
 
-  async removeRejectedSynonym(rawPrompt, rejectedWord) {
+  async removeRejectedSynonym(rawPrompt, rejectedWord, sentence = '') {
     const polish = this.normalizePrompt(rawPrompt);
     const rejected = this.normalizeAnswer(rejectedWord);
     if (!polish || !rejected) return;
@@ -314,6 +331,11 @@ class AutoLingDB {
     for (const cand of candidates) {
       if (words[cand]) {
         const entry = words[cand];
+        const key = this.sentenceKey(sentence);
+        if (this.normalizeAnswer(entry.contexts?.[key]) === rejected) {
+          delete entry.contexts[key];
+          modified = true;
+        }
         if (Array.isArray(entry.englishList)) {
           entry.englishList = entry.englishList.filter(w => this.normalizeAnswer(w) !== rejected);
         }
@@ -325,7 +347,7 @@ class AutoLingDB {
           entry.english = (entry.englishList && entry.englishList.length > 0) ? entry.englishList[0] : null;
           modified = true;
         }
-        if (!entry.preferred && !entry.english && (!entry.englishList || entry.englishList.length === 0)) {
+        if (!entry.preferred && !entry.english && (!entry.englishList || entry.englishList.length === 0) && !Object.keys(entry.contexts || {}).length) {
           delete words[cand];
           modified = true;
         }
@@ -421,6 +443,7 @@ class AutoLingDB {
         if (typeof item.correctCount === 'number') existing.correctCount = item.correctCount;
         if (typeof item.wrongCount === 'number') existing.wrongCount = item.wrongCount;
         if (Array.isArray(item.englishList)) existing.englishList = item.englishList;
+        if (item.contexts) existing.contexts = { ...existing.contexts, ...item.contexts };
       }
 
       words[polish] = existing;
