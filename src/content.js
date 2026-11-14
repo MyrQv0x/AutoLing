@@ -698,7 +698,6 @@
             answerToType = alt.answer;
             sourceLabel = alt.source;
             badgeType = alt.badgeType;
-            await db.recordCorrect(exercise.prompt, alt.answer);
           }
         }
       }
@@ -788,7 +787,6 @@
           if (alt && alt.answer) {
             currentExercise = exercise;
             lastTypedAnswer = alt.answer;
-            await db.recordCorrect(exercise.prompt, alt.answer);
             await typer.typeText(exercise.inputEl, alt.answer);
             sendResponse({ success: true, answer: alt.answer, source: alt.source });
             return;
