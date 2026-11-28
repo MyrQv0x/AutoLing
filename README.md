@@ -6,9 +6,10 @@ The site may not allow automated answers. Use it at your own risk.
 
 ## Features
 
-- Offline Polish-English dictionary with a small Polish stemmer for inflected forms.
+- Learns from the site, so the answers come from your own exercises.
+- Small offline Polish-English dictionary as a fallback for words it has not learned yet, with a Polish stemmer for inflected forms.
 - Online translation fallback for words that are not found locally.
-- Learns the correct answer from the site's feedback, per word and example sentence, and stores it in `chrome.storage.local`.
+- Saves the correct answer from the site's feedback, per word and example sentence, in `chrome.storage.local`.
 - Retries after synonym, typo and letter case feedback.
 - Types key by key with a random delay.
 

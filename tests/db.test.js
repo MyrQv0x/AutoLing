@@ -132,36 +132,6 @@ test('AutoLingDB stores words and settings under autoling keys', async () => {
   assert.equal(stored['autoling_settings'].dryRun, true);
 });
 
-test('AutoLingDB seedDictionary populates empty database from dictionary object', async () => {
-  const AutoLingDB = require('../src/db.js');
-  const db = new AutoLingDB(Config);
-
-  const mockDict = {
-    'kot': 'cat',
-    'pies': 'dog',
-    'drzewo': 'tree'
-  };
-
-  const initialWords = await db.getAllWords();
-  assert.deepEqual(initialWords, {});
-
-  const seededTotal = await db.seedDictionary(mockDict);
-  assert.equal(seededTotal, 3);
-
-  const storedWords = await db.getAllWords();
-  assert.ok(storedWords['kot']);
-  assert.equal(storedWords['kot'].english, 'cat');
-  assert.equal(storedWords['pies'].english, 'dog');
-  assert.equal(storedWords['drzewo'].english, 'tree');
-
-  storedWords['kot'].correctCount = 10;
-  await db._saveAllWords(storedWords);
-
-  await db.seedDictionary(mockDict, false);
-  const afterCheck = await db.getAllWords();
-  assert.equal(afterCheck['kot'].correctCount, 10);
-});
-
 test('Remembers a separate answer for each sentence of the same word', async () => {
   const db = new AutoLingDB(Config);
   const king = 'The king lives in a ______.';

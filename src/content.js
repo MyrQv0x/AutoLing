@@ -747,7 +747,6 @@
       characterData: true,
     });
 
-    db.seedDictionary().catch(() => {});
     scanPage().catch(err => console.error('[AutoLing] Initial scan error:', err));
   }
 

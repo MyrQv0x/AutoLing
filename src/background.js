@@ -1,8 +1,7 @@
 chrome.runtime.onInstalled.addListener(async (details) => {
   const SETTINGS_KEY = 'autoling_settings';
-  const WORDS_KEY = 'autoling_words_db';
 
-  const data = await chrome.storage.local.get([SETTINGS_KEY, WORDS_KEY]);
+  const data = await chrome.storage.local.get([SETTINGS_KEY]);
 
   if (!data[SETTINGS_KEY]) {
     await chrome.storage.local.set({
@@ -11,33 +10,6 @@ chrome.runtime.onInstalled.addListener(async (details) => {
         dryRun: false,
       },
     });
-  }
-
-  let words = data[WORDS_KEY];
-  if (!words || Object.keys(words).length === 0) {
-    try {
-      const url = chrome.runtime.getURL('data/pl_en.json');
-      const response = await fetch(url);
-      const dict = await response.json();
-      words = {};
-      for (const [pl, en] of Object.entries(dict)) {
-        if (typeof en === 'string' && en.trim()) {
-          const normPl = pl.trim().toLowerCase();
-          const normEn = en.trim().toLowerCase();
-          words[normPl] = {
-            english: normEn,
-            englishList: [normEn],
-            preferred: normEn,
-            correctCount: 0,
-            wrongCount: 0,
-            lastSeen: 0,
-          };
-        }
-      }
-    } catch (e) {
-      words = {};
-    }
-    await chrome.storage.local.set({ [WORDS_KEY]: words });
   }
 });
 
