@@ -205,7 +205,7 @@
 
     .secondary-actions {
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: 1fr 1fr 1fr;
       gap: 8px;
       margin-bottom: var(--cell);
     }
@@ -291,7 +291,9 @@
   <button id="btn-solve">Answer this word</button>
   <div class="secondary-actions">
     <button id="btn-export" title="Download learned words as a JSON file">Export</button>
+    <button id="btn-import" title="Add words from an exported JSON file">Import</button>
     <button id="btn-clear" title="Delete all learned words">Delete</button>
+    <input type="file" id="import-file" accept=".json,application/json" hidden>
   </div>
 
   <p class="status-bar" id="status-message">Checking the page...</p>

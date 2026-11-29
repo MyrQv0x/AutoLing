@@ -31,6 +31,7 @@ The online fallback sends the unknown Polish word to Google Translate and MyMemo
 | Translate new words online | Uses online translation for words not found locally |
 | Answer this word | Answers the current question once |
 | Export | Downloads the learned words as a JSON file |
+| Import | Adds words from an exported file. It opens the popup in a tab first, because the file picker closes the popup. |
 | Delete | Deletes the learned words |
 
 ## Configuration

@@ -373,7 +373,7 @@ class AutoLingDB {
 
   async importJson(data) {
     const parsed = typeof data === 'string' ? JSON.parse(data) : data;
-    if (!parsed || typeof parsed !== 'object') throw new Error('Invalid JSON data');
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('Invalid JSON data');
 
     const words = await this.getAllWords();
     let importedCount = 0;

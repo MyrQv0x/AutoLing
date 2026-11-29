@@ -132,6 +132,17 @@ test('AutoLingDB stores words and settings under autoling keys', async () => {
   assert.equal(stored['autoling_settings'].dryRun, true);
 });
 
+test('AutoLingDB importJson rejects arrays and invalid JSON without touching the database', async () => {
+  const db = new AutoLingDB(Config);
+  await db.recordCorrect('kot', 'cat');
+
+  await assert.rejects(() => db.importJson('[{"english":"dog"}]'), /Invalid JSON data/);
+  await assert.rejects(() => db.importJson('null'), /Invalid JSON data/);
+  await assert.rejects(() => db.importJson('{broken'), SyntaxError);
+
+  assert.deepEqual(Object.keys(await db.getAllWords()), ['kot']);
+});
+
 test('Remembers a separate answer for each sentence of the same word', async () => {
   const db = new AutoLingDB(Config);
   const king = 'The king lives in a ______.';

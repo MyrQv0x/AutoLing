@@ -10,6 +10,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   const statAccuracy = document.getElementById('stat-accuracy');
   const btnSolve = document.getElementById('btn-solve');
   const btnExport = document.getElementById('btn-export');
+  const btnImport = document.getElementById('btn-import');
+  const importFile = document.getElementById('import-file');
   const btnClear = document.getElementById('btn-clear');
   const statusMessage = document.getElementById('status-message');
   const headerStatusBadge = document.getElementById('header-status-badge');
@@ -142,6 +144,31 @@ document.addEventListener('DOMContentLoaded', async () => {
     } catch (err) {
       console.error('[Popup] Export error:', err);
       setStatus('Export failed', 'alert');
+    }
+  });
+
+  // The file picker closes the popup, so the import runs from this page opened in a tab.
+  const openedInTab = new URLSearchParams(location.search).has('tab');
+  btnImport.addEventListener('click', () => {
+    if (openedInTab) {
+      importFile.click();
+    } else {
+      chrome.tabs.create({ url: chrome.runtime.getURL('src/popup.html?tab=1') });
+    }
+  });
+
+  importFile.addEventListener('change', async () => {
+    const file = importFile.files[0];
+    importFile.value = '';
+    if (!file) return;
+
+    try {
+      const count = await db.importJson(await file.text());
+      await refreshUI();
+      setStatus(`Imported ${count} words`, 'success');
+    } catch (err) {
+      console.error('[Popup] Import error:', err);
+      setStatus('Import failed: this is not an AutoLing export file', 'alert');
     }
   });
 
