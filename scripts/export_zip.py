@@ -4,6 +4,7 @@ import os
 FILES_TO_PACK = [
     'manifest.json',
     'README.md',
+    'LICENSE',
     'data/pl_en.json',
     'icons/icon-16.png',
     'icons/icon-32.png',

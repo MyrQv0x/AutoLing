@@ -57,3 +57,7 @@ src/background.js   service worker
 src/popup.*         popup interface
 data/pl_en.json     offline dictionary
 ```
+
+## License
+
+GPL-3.0. See [LICENSE](LICENSE).
