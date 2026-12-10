@@ -2,6 +2,8 @@
 
 A Chrome extension (Manifest V3) that answers vocabulary exercises on [instaling.pl](https://instaling.pl/). It reads the Polish prompt, finds the English word and types it into the answer field.
 
+<img src="docs/popup.png" width="336" alt="AutoLing popup with 412 learned words and 92% correct answers">
+
 The site may not allow automated answers. Use it at your own risk.
 
 ## Features
