@@ -355,7 +355,7 @@
       if (normAns && !normExcluded.includes(normAns) && (!caseFixWords.length || !caseFixWords.includes(dbResult.answer))) {
         return {
           answer: dbResult.answer,
-          source: dbResult.source === 'db' ? 'DB (alt)' : 'Dict (alt)',
+          source: dbResult.source === 'db' ? 'learned' : 'dictionary',
           badgeType: dbResult.source === 'db' ? 'success' : 'dict',
         };
       }
@@ -378,7 +378,7 @@
               if (normAlt && !normExcluded.includes(normAlt) && (!caseFixWords.length || !caseFixWords.includes(alt))) {
                 return {
                   answer: alt,
-                  source: 'Stemmer (alt)',
+                  source: 'base form',
                   badgeType: 'dict',
                 };
               }
@@ -399,7 +399,7 @@
               if (parts.includes(v)) {
                 return {
                   answer: v,
-                  source: 'Case Fix (dict)',
+                  source: 'letter case',
                   badgeType: 'dict',
                 };
               }
@@ -410,7 +410,7 @@
 
       return {
         answer: caseVariations[0],
-        source: 'Case Fix (var)',
+        source: 'letter case',
         badgeType: 'warning',
       };
     }
@@ -439,7 +439,7 @@
               if (parts.includes(v)) {
                 return {
                   answer: v,
-                  source: 'Typo Fix (dict)',
+                  source: 'spelling variant',
                   badgeType: 'dict',
                 };
               }
@@ -467,7 +467,7 @@
             if (normAlt && !normExcluded.includes(normAlt) && (!caseFixWords.length || !caseFixWords.includes(alt))) {
               return {
                 answer: alt,
-                source: 'Translator (alt)',
+                source: 'online translation',
                 badgeType: 'warning',
               };
             }
@@ -480,7 +480,7 @@
     if (spellingVariations.length > 0) {
       return {
         answer: spellingVariations[0],
-        source: 'Typo Fix (var)',
+        source: 'spelling variant',
         badgeType: 'warning',
       };
     }
@@ -575,9 +575,9 @@
               if (!attemptedCaseFixesByPrompt[normPrompt]) attemptedCaseFixesByPrompt[normPrompt] = new Set();
               attemptedCaseFixesByPrompt[normPrompt].add(lastTypedAnswer);
               await db.removeRejectedSynonym(exercisePrompt, lastTypedAnswer, sentence);
-              updateBadge(`Zła wielkość liter: "${lastTypedAnswer}" - Not saved. Retrying with adjusted case.`, 'warning');
+              updateBadge(`Wrong letter case: "${lastTypedAnswer}" was not saved. Trying again.`, 'warning');
             } else {
-              updateBadge('Zła wielkość liter detected - retrying with adjusted case.', 'warning');
+              updateBadge('Wrong letter case. Trying again.', 'warning');
             }
             lastProcessedKey = null;
           } else if (outcome === 'LITEROWKA') {
@@ -587,9 +587,9 @@
               if (!attemptedTyposByPrompt[normPrompt]) attemptedTyposByPrompt[normPrompt] = new Set();
               attemptedTyposByPrompt[normPrompt].add(db.normalizeAnswer(lastTypedAnswer));
               await db.removeRejectedSynonym(exercisePrompt, lastTypedAnswer, sentence);
-              updateBadge(`Literówka: "${lastTypedAnswer}" - Not saved. Will retry with variation.`, 'warning');
+              updateBadge(`Typo: "${lastTypedAnswer}" was not saved. Trying another spelling.`, 'warning');
             } else {
-              updateBadge('Literówka detected - will retry with variation.', 'warning');
+              updateBadge('Typo. Trying another spelling.', 'warning');
             }
             lastProcessedKey = null;
           } else if (outcome === 'SYNONYM') {
@@ -597,9 +597,9 @@
               if (!attemptedSynonymsByPrompt[normPrompt]) attemptedSynonymsByPrompt[normPrompt] = new Set();
               attemptedSynonymsByPrompt[normPrompt].add(db.normalizeAnswer(lastTypedAnswer));
               await db.removeRejectedSynonym(exercisePrompt, lastTypedAnswer, sentence);
-              updateBadge(`Synonym: "${lastTypedAnswer}" - Not saved. Will retry with alternative.`, 'warning');
+              updateBadge(`Synonym: "${lastTypedAnswer}" was not saved. Trying another word.`, 'warning');
             } else {
-              updateBadge('Synonym detected - will retry with alternative.', 'warning');
+              updateBadge('Synonym. Trying another word.', 'warning');
             }
             lastProcessedKey = null;
           } else if (outcome === 'CORRECT') {
@@ -614,7 +614,7 @@
             if (attemptedSynonymsByPrompt[normPrompt]) delete attemptedSynonymsByPrompt[normPrompt];
             if (attemptedTyposByPrompt[normPrompt]) delete attemptedTyposByPrompt[normPrompt];
             if (attemptedCaseFixesByPrompt[normPrompt]) delete attemptedCaseFixesByPrompt[normPrompt];
-            updateBadge(`Learned: ${feedback.canonicalWord}`, 'warning');
+            updateBadge(`Wrong. Saved the correct answer: ${feedback.canonicalWord}`, 'warning');
             lastProcessedKey = null;
           }
         }
@@ -657,7 +657,7 @@
         const rawInput = exercise.inputEl.value.trim();
         const isKnownExcluded = (normInput && excludedList.includes(normInput)) || caseFixList.includes(rawInput);
         if (!isKnownExcluded) {
-          updateBadge('Manual typing active', 'info');
+          updateBadge('Waiting while you type', 'info');
           return;
         }
       }
@@ -674,10 +674,10 @@
         const isCaseRetry = caseFixList.length > 0;
         const isTypoRetry = typoList.length > 0;
         updateBadge(isCaseRetry
-          ? `Adjusting letter casing for "${exercise.prompt}"...`
+          ? `Fixing the letter case for "${exercise.prompt}"...`
           : (isTypoRetry
-            ? `Retrying with variation for "${exercise.prompt}"...`
-            : `Finding synonym alternative for "${exercise.prompt}"...`), 'warning');
+            ? `Trying another spelling for "${exercise.prompt}"...`
+            : `Looking for another word for "${exercise.prompt}"...`), 'warning');
         const alt = await getAlternativeAnswer(exercise.prompt, exercise.sentence, excludedList, typoList, caseFixList);
         if (alt && alt.answer) {
           answerToType = alt.answer;
@@ -688,12 +688,12 @@
         let lookupResult = await db.lookup(exercise.prompt, null, [], exercise.sentence);
         if (lookupResult && lookupResult.answer) {
           answerToType = lookupResult.answer;
-          sourceLabel = lookupResult.source === 'db' ? 'DB' : 'Dict';
+          sourceLabel = lookupResult.source === 'db' ? 'learned' : 'dictionary';
           badgeType = lookupResult.source === 'db' ? 'success' : 'dict';
         }
 
         if (!answerToType && (config.AUTO_TRANSLATE_UNKNOWN ?? true) && settings.autoTranslate !== false) {
-          updateBadge(`Translating: "${exercise.prompt}"...`, 'info');
+          updateBadge(`Translating "${exercise.prompt}"...`, 'info');
           const alt = await getAlternativeAnswer(exercise.prompt, exercise.sentence, []);
           if (alt && alt.answer) {
             answerToType = alt.answer;
@@ -704,18 +704,18 @@
       }
 
       if (!answerToType) {
-        updateBadge(`Unknown / No alternative for "${exercise.prompt}"`, 'unknown');
+        updateBadge(`No answer found for "${exercise.prompt}"`, 'unknown');
         lastProcessedKey = null;
         return;
       }
 
       if (config.DRY_RUN || settings.dryRun) {
-        updateBadge(`[Dry Run] "${answerToType}" (${sourceLabel})`, 'dry');
+        updateBadge(`Dry run: "${answerToType}" (${sourceLabel})`, 'dry');
         lastTypedAnswer = answerToType;
         return;
       }
 
-      updateBadge(`Typing: "${answerToType}" (${sourceLabel})...`, badgeType);
+      updateBadge(`Typing "${answerToType}" (${sourceLabel})...`, badgeType);
       lastTypedAnswer = answerToType;
 
       const success = await typer.typeText(exercise.inputEl, answerToType);
